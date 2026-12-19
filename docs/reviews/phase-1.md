@@ -26,13 +26,13 @@ All prior P0/P1/P2 confirmed fixed. New: 0 P0, 0 P1, 2 P2, 5 P3.
 
 | ID   | Sev | file:line                            | Caveman note                                                   | Status  | Fix SHA |
 | ---- | --- | ------------------------------------ | -------------------------------------------------------------- | ------- | ------- |
-| 1-16 | P2  | `src/lib/core/pgn.ts:224`            | PGN path daily id not namespaced → mismatch `daily-N`.         | fixed   | (next)  |
-| 1-17 | P2  | `src/lib/chesscom/client.ts:81`      | Retry-After uncapped (86400 → 24 h hang).                      | fixed   | (next)  |
-| 1-18 | P3  | `src/lib/chesscom/client.ts:88`      | timeout during body read mislabelled.                          | fixed   | (next)  |
-| 1-19 | P3  | `src/lib/chesscom/client.ts:41`      | sleep abort listener not removed.                              | fixed   | (next)  |
+| 1-16 | P2  | `src/lib/core/pgn.ts:224`            | PGN path daily id not namespaced → mismatch `daily-N`.         | fixed   | ab9d674 |
+| 1-17 | P2  | `src/lib/chesscom/client.ts:81`      | Retry-After uncapped (86400 → 24 h hang).                      | fixed   | ab9d674 |
+| 1-18 | P3  | `src/lib/chesscom/client.ts:88`      | timeout during body read mislabelled.                          | fixed   | ab9d674 |
+| 1-19 | P3  | `src/lib/chesscom/client.ts:41`      | sleep abort listener not removed.                              | fixed   | ab9d674 |
 | 1-20 | P3  | `src/lib/core/pgn.ts:165`            | multi-game guard false positive on header-shaped comment line. | wontfix | —       |
-| 1-21 | P3  | `src/lib/core/pgn.ts:162`            | TextEncoder copies huge paste before check.                    | fixed   | (next)  |
-| 1-22 | P3  | `src/app/games/.../GamesList.tsx:34` | aria-disabled unsupported on li.                               | fixed   | (next)  |
+| 1-21 | P3  | `src/lib/core/pgn.ts:162`            | TextEncoder copies huge paste before check.                    | fixed   | ab9d674 |
+| 1-22 | P3  | `src/app/games/.../GamesList.tsx:34` | aria-disabled unsupported on li.                               | fixed   | ab9d674 |
 
 ## Gate
 
