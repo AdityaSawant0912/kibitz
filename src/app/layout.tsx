@@ -3,7 +3,11 @@ import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import { APP_NAME } from "@/lib/core/app";
 import "./globals.css";
 
-const display = Space_Grotesk({ variable: "--font-display-src", subsets: ["latin"], display: "swap" });
+const display = Space_Grotesk({
+  variable: "--font-display-src",
+  subsets: ["latin"],
+  display: "swap",
+});
 const body = Inter({ variable: "--font-body-src", subsets: ["latin"], display: "swap" });
 const mono = JetBrains_Mono({ variable: "--font-mono-src", subsets: ["latin"], display: "swap" });
 
