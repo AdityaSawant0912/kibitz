@@ -1,0 +1,6 @@
+[Event "Special"]
+[White "W"]
+[Black "B"]
+[Result "*"]
+
+1. e4 Nf6 2. e5 d5 3. exd6 e6 4. Nf3 Be7 5. Bc4 O-O 6. O-O *
