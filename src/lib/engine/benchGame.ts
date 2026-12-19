@@ -1,0 +1,3 @@
+// 40-move benchmark fixture: first 80 plies of a public chess.com blitz game (tests/fixtures/pgn/chesscom-1).
+export const BENCH_PGN =
+  "1. d4 Nf6 2. Bg5 e6 3. Nd2 h6 4. Bh4 c5 5. e3 Nc6 6. Ngf3 g5 7. Bg3 Nh5 8. dxc5 Nxg3 9. hxg3 Bxc5 10. Ne4 d5 11. Nxc5 Qa5+ 12. Qd2 Qxc5 13. Nxg5 Bd7 14. O-O-O Rc8 15. Kb1 Ke7 16. Nf3 Na5 17. Rh4 Qb6 18. Qb4+ Qxb4 19. Rxb4 b6 20. Rh4 Nb7 21. Ba6 Rc7 22. Bxb7 Rxb7 23. Rdh1 Bb5 24. Rxh6 Rxh6 25. Rxh6 Bf1 26. Rh2 Rc7 27. Nd2 Be2 28. Rh1 Rc8 29. Re1 Rh8 30. b3 Bb5 31. Nf3 Bc6 32. Ne5 Bb7 33. Rg1 Kf6 34. f4 Rh7 35. g4 Ba6 36. Kb2 Bb7 37. Kc3 Rh2 38. Kd4 Rh8 39. g5+ Ke7 40. c3 Rh2 *";
