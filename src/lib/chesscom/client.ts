@@ -37,15 +37,15 @@ export interface ClientOptions {
 function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason);
-    const t = setTimeout(resolve, ms);
-    signal?.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(t);
-        reject(signal.reason);
-      },
-      { once: true },
-    );
+    const onAbort = () => {
+      clearTimeout(t);
+      reject(signal?.reason);
+    };
+    const t = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
   });
 }
 
@@ -73,25 +73,41 @@ export function createClient(opts: ClientOptions = {}) {
         });
       } catch (e) {
         if (signal?.aborted) throw e;
-        if (timeout.aborted) throw new ChesscomError("chess.com took too long to answer.", "network");
+        if (timeout.aborted)
+          throw new ChesscomError("chess.com took too long to answer.", "network");
         throw new ChesscomError("Network error. Are you offline?", "network");
       }
       if (res.status === 429 && attempt < maxRetries) {
         const retryAfter = Number(res.headers.get("retry-after"));
-        await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 1000 * 2 ** attempt, signal);
+        if (retryAfter > 60)
+          throw new ChesscomError("chess.com rate limit. Try again later.", "rate-limited", 429);
+        await sleep(
+          Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 1000 * 2 ** attempt,
+          signal,
+        );
         continue;
       }
-      if (res.status === 429) throw new ChesscomError("chess.com rate limit. Try again in a minute.", "rate-limited", 429);
+      if (res.status === 429)
+        throw new ChesscomError(
+          "chess.com rate limit. Try again in a minute.",
+          "rate-limited",
+          429,
+        );
       if (res.status === 404 || res.status === 410)
         throw new ChesscomError("No chess.com player with that username.", "not-found", res.status);
-      if (!res.ok) throw new ChesscomError(`chess.com returned HTTP ${res.status}.`, "http", res.status);
+      if (!res.ok)
+        throw new ChesscomError(`chess.com returned HTTP ${res.status}.`, "http", res.status);
       let data: unknown;
       try {
         data = await res.json();
-      } catch {
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        if (timeout.aborted)
+          throw new ChesscomError("chess.com took too long to answer.", "network");
         throw new ChesscomError("chess.com sent an unreadable response.", "http", res.status);
       }
-      if (!data || typeof data !== "object") throw new ChesscomError("chess.com sent an empty response.", "http");
+      if (!data || typeof data !== "object")
+        throw new ChesscomError("chess.com sent an empty response.", "http");
       await cache.set(url, data, ttlMs);
       return data as T;
     }
@@ -105,13 +121,21 @@ export function createClient(opts: ClientOptions = {}) {
 
   async function listArchives(username: string, signal?: AbortSignal): Promise<string[]> {
     const u = normalizeUsername(username);
-    const data = await getJson<{ archives?: string[] }>(`${API}/${u}/games/archives`, CURRENT_MONTH_TTL, signal);
-    const list = Array.isArray(data.archives) ? data.archives.filter((a) => typeof a === "string") : [];
+    const data = await getJson<{ archives?: string[] }>(
+      `${API}/${u}/games/archives`,
+      CURRENT_MONTH_TTL,
+      signal,
+    );
+    const list = Array.isArray(data.archives)
+      ? data.archives.filter((a) => typeof a === "string")
+      : [];
     return list.reverse(); // newest first
   }
 
   async function getMonth(archiveUrl: string, signal?: AbortSignal): Promise<GameSummary[]> {
-    if (!/^https:\/\/api\.chess\.com\/pub\/player\/[a-z0-9_-]+\/games\/\d{4}\/\d{2}$/.test(archiveUrl)) {
+    if (
+      !/^https:\/\/api\.chess\.com\/pub\/player\/[a-z0-9_-]+\/games\/\d{4}\/\d{2}$/.test(archiveUrl)
+    ) {
       throw new ChesscomError("Unexpected archive URL.", "http");
     }
     const ttl = isCurrentMonth(archiveUrl) ? CURRENT_MONTH_TTL : PAST_MONTH_TTL;
@@ -131,7 +155,11 @@ export function createClient(opts: ClientOptions = {}) {
   /** Fetch months serially, newest first, until `limit` games collected. */
   async function listGames(
     username: string,
-    { limit, monthOffset = 0, maxMonths = 3 }: { limit: number; monthOffset?: number; maxMonths?: number },
+    {
+      limit,
+      monthOffset = 0,
+      maxMonths = 3,
+    }: { limit: number; monthOffset?: number; maxMonths?: number },
     signal?: AbortSignal,
   ): Promise<{ games: GameSummary[]; nextMonthOffset: number | null }> {
     const archives = await listArchives(username, signal);
@@ -165,7 +193,10 @@ export function createClient(opts: ClientOptions = {}) {
     return null;
   }
 
-  async function getProfile(username: string, signal?: AbortSignal): Promise<{ avatar?: string; name?: string }> {
+  async function getProfile(
+    username: string,
+    signal?: AbortSignal,
+  ): Promise<{ avatar?: string; name?: string }> {
     const u = normalizeUsername(username);
     const p = await getJson<Record<string, unknown>>(`${API}/${u}`, PAST_MONTH_TTL, signal);
     const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);

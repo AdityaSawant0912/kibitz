@@ -30,11 +30,16 @@ describe("parsePgn", () => {
     expect(g.plies[2].clockMs).toBe(178700);
     expect(g.plies.every((p) => p.clockMs !== undefined)).toBe(true);
     expect(g.endTime).toBe(Date.parse("2026-11-03T15:19:20Z") / 1000);
-    for (let i = 1; i < g.plies.length; i++) expect(g.plies[i].fenBefore).toBe(g.plies[i - 1].fenAfter);
+    for (let i = 1; i < g.plies.length; i++)
+      expect(g.plies[i].fenBefore).toBe(g.plies[i - 1].fenAfter);
   });
 
   test("all chess.com standard fixtures parse", () => {
-    for (const f of ["chesscom-2-chess-bullet.pgn", "chesscom-3-chess-blitz.pgn", "chesscom-5-chess-rapid.pgn"]) {
+    for (const f of [
+      "chesscom-2-chess-bullet.pgn",
+      "chesscom-3-chess-blitz.pgn",
+      "chesscom-5-chess-rapid.pgn",
+    ]) {
       const g = parsePgn(fixture("pgn", f));
       expect(g.plies.length).toBeGreaterThan(0);
       expect(g.id.startsWith("pgn-")).toBe(true); // Link header is a uuid, not numeric
@@ -47,7 +52,18 @@ describe("parsePgn", () => {
 
   test("comments, variations, NAGs, annotations ignored", () => {
     const g = parsePgn(fixture("pgn", "annotated.pgn"));
-    expect(g.plies.map((p) => p.san)).toEqual(["e4", "c5", "Nf3", "d6", "d4", "cxd4", "Nxd4", "Nf6", "Nc3", "a6"]);
+    expect(g.plies.map((p) => p.san)).toEqual([
+      "e4",
+      "c5",
+      "Nf3",
+      "d6",
+      "d4",
+      "cxd4",
+      "Nxd4",
+      "Nf6",
+      "Nc3",
+      "a6",
+    ]);
     expect(g.result).toBe("1/2-1/2");
     expect(g.black.rating).toBeUndefined();
     expect(g.timeClass).toBe("blitz");
@@ -124,7 +140,7 @@ describe("helpers", () => {
   });
   test("chesscomIdFromUrl", () => {
     expect(chesscomIdFromUrl("https://www.chess.com/game/live/123456789")).toBe("123456789");
-    expect(chesscomIdFromUrl("https://www.chess.com/game/daily/42")).toBe("42");
+    expect(chesscomIdFromUrl("https://www.chess.com/game/daily/42")).toBe("daily-42");
     expect(chesscomIdFromUrl("https://www.chess.com/live/game/77")).toBe("77");
     expect(chesscomIdFromUrl("https://www.chess.com/game/live/5c6ab08b-d799")).toBeUndefined();
   });
@@ -147,7 +163,9 @@ describe("review regressions (phase 1)", () => {
     expect(parsePgn("1. e4 ) e5 (2. d4 *").plies).toHaveLength(2);
   });
   test("%clk inside a variation is ignored", () => {
-    const g = parsePgn("1. e4 {[%clk 0:01:00]} (1. d4 {[%clk 0:00:10]}) 1... e5 {[%clk 0:00:59]} *");
+    const g = parsePgn(
+      "1. e4 {[%clk 0:01:00]} (1. d4 {[%clk 0:00:10]}) 1... e5 {[%clk 0:00:59]} *",
+    );
     expect(g.plies.map((p) => p.clockMs)).toEqual([60000, 59000]);
   });
   test("multi-game string to parsePgn is rejected", () => {

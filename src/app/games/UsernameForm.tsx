@@ -36,7 +36,9 @@ export function UsernameForm() {
           aria-invalid={!!error}
           aria-describedby={error ? "username-error" : undefined}
         />
-        <button className="bg-accent rounded-md px-4 py-2 font-semibold text-black">Review my games</button>
+        <button className="bg-accent rounded-md px-4 py-2 font-semibold text-black">
+          Review my games
+        </button>
       </div>
       {error && (
         <p id="username-error" role="alert" className="text-sm text-red-400">

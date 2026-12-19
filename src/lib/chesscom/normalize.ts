@@ -1,4 +1,4 @@
-import { parseGameUrl, timeClassOf } from "@/lib/core/pgn";
+import { gameIdOf, parseGameUrl, timeClassOf } from "@/lib/core/pgn";
 import type { GameResult, GameSummary, TimeClass } from "@/lib/core/types";
 
 export const USERNAME_RE = /^[A-Za-z0-9_-]{3,25}$/;
@@ -17,10 +17,7 @@ export class ChesscomError extends Error {
 export function normalizeUsername(raw: string): string {
   const u = raw.trim();
   if (!USERNAME_RE.test(u)) {
-    throw new ChesscomError(
-      "Usernames are 3–25 letters, digits, '_' or '-'.",
-      "invalid-username",
-    );
+    throw new ChesscomError("Usernames are 3–25 letters, digits, '_' or '-'.", "invalid-username");
   }
   return u.toLowerCase();
 }
@@ -50,7 +47,7 @@ export interface RawGame {
   fen?: string;
 }
 
-export { parseGameUrl };
+export { gameIdOf, parseGameUrl };
 
 const DRAW_RESULTS = new Set([
   "agreed",
@@ -105,12 +102,9 @@ function openingNameFromEcoUrl(eco: string | undefined): string | undefined {
   return s.replace(/-/g, " ").trim() || undefined;
 }
 
-/** Stable app id: live ids bare, daily ids prefixed (separate id spaces on chess.com). */
-export const gameIdOf = (ref: { kind: "live" | "daily"; id: string }) =>
-  ref.kind === "daily" ? `daily-${ref.id}` : ref.id;
-
 export function normalizeGame(raw: RawGame): GameSummary | null {
-  if (!raw || typeof raw.url !== "string" || !raw.white?.username || !raw.black?.username) return null;
+  if (!raw || typeof raw.url !== "string" || !raw.white?.username || !raw.black?.username)
+    return null;
   const ref = parseGameUrl(raw.url);
   if (!ref) return null;
   const tc = TIME_CLASSES.includes(raw.time_class as TimeClass)

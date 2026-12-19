@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { createClient, memoryCache } from "@/lib/chesscom/client";
+import { chesscomIdFromUrl } from "@/lib/core/pgn";
 import {
   ChesscomError,
   gameIdOf,
@@ -26,7 +27,10 @@ describe("normalize", () => {
     }
   });
   test("game url", () => {
-    expect(parseGameUrl("https://www.chess.com/game/live/186466981288")).toEqual({ kind: "live", id: "186466981288" });
+    expect(parseGameUrl("https://www.chess.com/game/live/186466981288")).toEqual({
+      kind: "live",
+      id: "186466981288",
+    });
     expect(parseGameUrl("https://www.chess.com/game/daily/9")).toEqual({ kind: "daily", id: "9" });
     expect(parseGameUrl("https://example.com")).toBeNull();
   });
@@ -88,28 +92,45 @@ describe("client", () => {
     const sleeps: number[] = [];
     let n = 0;
     const fetchMock = vi.fn(async () => (n++ < 2 ? json({}, 429) : json(archives)));
-    const c = createClient({ fetch: fetchMock as typeof fetch, sleep: async (ms) => void sleeps.push(ms) });
+    const c = createClient({
+      fetch: fetchMock as typeof fetch,
+      sleep: async (ms) => void sleeps.push(ms),
+    });
     await c.listArchives("hikaru");
     expect(sleeps).toEqual([1000, 2000]);
   });
 
   test("429 exhausted, 404, 500, network → typed errors", async () => {
     const mk = (r: () => Promise<Response>) =>
-      createClient({ fetch: vi.fn(r) as unknown as typeof fetch, sleep: async () => {}, maxRetries: 1 });
-    await expect(mk(async () => json({}, 429)).listArchives("hikaru")).rejects.toMatchObject({ code: "rate-limited" });
-    await expect(mk(async () => json({}, 404)).listArchives("nobody_here")).rejects.toMatchObject({ code: "not-found" });
-    await expect(mk(async () => json({}, 500)).listArchives("hikaru")).rejects.toMatchObject({ code: "http" });
+      createClient({
+        fetch: vi.fn(r) as unknown as typeof fetch,
+        sleep: async () => {},
+        maxRetries: 1,
+      });
+    await expect(mk(async () => json({}, 429)).listArchives("hikaru")).rejects.toMatchObject({
+      code: "rate-limited",
+    });
+    await expect(mk(async () => json({}, 404)).listArchives("nobody_here")).rejects.toMatchObject({
+      code: "not-found",
+    });
+    await expect(mk(async () => json({}, 500)).listArchives("hikaru")).rejects.toMatchObject({
+      code: "http",
+    });
     await expect(
       mk(async () => {
         throw new TypeError("Failed to fetch");
       }).listArchives("hikaru"),
     ).rejects.toMatchObject({ code: "network" });
-    await expect(mk(async () => json({})).listArchives("x")).rejects.toMatchObject({ code: "invalid-username" });
+    await expect(mk(async () => json({})).listArchives("x")).rejects.toMatchObject({
+      code: "invalid-username",
+    });
   });
 
   test("getMonth rejects foreign URLs (no open fetch)", async () => {
     const c = createClient({ fetch: vi.fn() as unknown as typeof fetch });
-    await expect(c.getMonth("https://evil.example/pub/player/x/games/2026/01")).rejects.toThrow(ChesscomError);
+    await expect(c.getMonth("https://evil.example/pub/player/x/games/2026/01")).rejects.toThrow(
+      ChesscomError,
+    );
   });
 
   test("findGame uses month hint", async () => {
@@ -123,7 +144,9 @@ describe("client", () => {
     const hit = await c.findGame("hikaru", "188384299429", { endTime: target.end_time });
     expect(hit?.id).toBe("188384299429");
     const d = new Date(target.end_time * 1000);
-    expect(calls[1]).toBe(archiveUrl(`${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`));
+    expect(calls[1]).toBe(
+      archiveUrl(`${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`),
+    );
     expect(await c.findGame("hikaru", "1")).toBeNull();
   });
 });
@@ -131,26 +154,41 @@ describe("client", () => {
 describe("review regressions (phase 1)", () => {
   const base = month.games[0];
   test("opening name strips move lists", () => {
-    const eco = (slug: string) => normalizeGame({ ...base, eco: `https://www.chess.com/openings/${slug}` })!.openingName;
-    expect(eco("Sicilian-Defense-Kan-Knight-Variation...7.O-O-Bc5-8.Nb3-Ba7")).toBe("Sicilian Defense Kan Knight Variation");
+    const eco = (slug: string) =>
+      normalizeGame({ ...base, eco: `https://www.chess.com/openings/${slug}` })!.openingName;
+    expect(eco("Sicilian-Defense-Kan-Knight-Variation...7.O-O-Bc5-8.Nb3-Ba7")).toBe(
+      "Sicilian Defense Kan Knight Variation",
+    );
     expect(eco("Italian-Game-3...Bc5-4.c3")).toBe("Italian Game");
     expect(eco("Bad-%E0%A4%A")).toBe("Bad %E0%A4%A");
   });
   test("malformed games are skipped, not fatal", async () => {
     const bad = [{ ...base, white: undefined }, null, { ...base, url: 42 }];
-    const c = createClient({ fetch: vi.fn(async () => json({ games: [...bad, base] })) as unknown as typeof fetch });
+    const c = createClient({
+      fetch: vi.fn(async () => json({ games: [...bad, base] })) as unknown as typeof fetch,
+    });
     const games = await c.getMonth("https://api.chess.com/pub/player/hikaru/games/2026/11");
     expect(games).toHaveLength(1);
   });
   test("daily ids are namespaced", () => {
     expect(gameIdOf({ kind: "daily", id: "5" })).toBe("daily-5");
-    expect(normalizeGame({ ...base, url: "https://www.chess.com/game/daily/5" })!.id).toBe("daily-5");
+    expect(chesscomIdFromUrl("https://www.chess.com/game/daily/5")).toBe("daily-5");
+    expect(normalizeGame({ ...base, url: "https://www.chess.com/game/daily/5" })!.id).toBe(
+      "daily-5",
+    );
   });
   test("Retry-After honoured; abort during backoff rejects fast", async () => {
     const sleeps: number[] = [];
     let n = 0;
-    const f = vi.fn(async () => (n++ === 0 ? new Response("{}", { status: 429, headers: { "retry-after": "3" } }) : json(archives)));
-    await createClient({ fetch: f as unknown as typeof fetch, sleep: async (ms) => void sleeps.push(ms) }).listArchives("hikaru");
+    const f = vi.fn(async () =>
+      n++ === 0
+        ? new Response("{}", { status: 429, headers: { "retry-after": "3" } })
+        : json(archives),
+    );
+    await createClient({
+      fetch: f as unknown as typeof fetch,
+      sleep: async (ms) => void sleeps.push(ms),
+    }).listArchives("hikaru");
     expect(sleeps).toEqual([3000]);
 
     const ac = new AbortController();
@@ -163,17 +201,30 @@ describe("review regressions (phase 1)", () => {
   });
   test("non-JSON and null bodies → ChesscomError, not cached", async () => {
     const cache = memoryCache();
-    const c1 = createClient({ fetch: vi.fn(async () => new Response("<html>")) as unknown as typeof fetch, cache });
+    const c1 = createClient({
+      fetch: vi.fn(async () => new Response("<html>")) as unknown as typeof fetch,
+      cache,
+    });
     await expect(c1.listArchives("hikaru")).rejects.toBeInstanceOf(ChesscomError);
-    const c2 = createClient({ fetch: vi.fn(async () => new Response("null")) as unknown as typeof fetch, cache });
+    const c2 = createClient({
+      fetch: vi.fn(async () => new Response("null")) as unknown as typeof fetch,
+      cache,
+    });
     await expect(c2.listArchives("hikaru")).rejects.toBeInstanceOf(ChesscomError);
-    expect(await cache.get("https://api.chess.com/pub/player/hikaru/games/archives")).toBeUndefined();
-    const c3 = createClient({ fetch: vi.fn(async () => json({ archives: "nope" })) as unknown as typeof fetch });
+    expect(
+      await cache.get("https://api.chess.com/pub/player/hikaru/games/archives"),
+    ).toBeUndefined();
+    const c3 = createClient({
+      fetch: vi.fn(async () => json({ archives: "nope" })) as unknown as typeof fetch,
+    });
     expect(await c3.listArchives("hikaru")).toEqual([]);
   });
   test("timeout → network error", async () => {
-    const hang = vi.fn((_u: unknown, init?: RequestInit) =>
-      new Promise<Response>((_, rej) => init?.signal?.addEventListener("abort", () => rej(new DOMException("t", "TimeoutError")))),
+    const hang = vi.fn(
+      (_u: unknown, init?: RequestInit) =>
+        new Promise<Response>((_, rej) =>
+          init?.signal?.addEventListener("abort", () => rej(new DOMException("t", "TimeoutError"))),
+        ),
     );
     const c = createClient({ fetch: hang as unknown as typeof fetch, timeoutMs: 30 });
     await expect(c.listArchives("hikaru")).rejects.toMatchObject({ code: "network" });
@@ -188,12 +239,19 @@ describe("review regressions (phase 1)", () => {
   });
   test("getProfile shape-guarded", async () => {
     const c = createClient({
-      fetch: vi.fn(async () => json({ avatar: "javascript:alert(1)", name: 5 })) as unknown as typeof fetch,
+      fetch: vi.fn(async () =>
+        json({ avatar: "javascript:alert(1)", name: 5 }),
+      ) as unknown as typeof fetch,
     });
     expect(await c.getProfile("hikaru")).toEqual({ avatar: undefined, name: undefined });
     const c2 = createClient({
-      fetch: vi.fn(async () => json({ avatar: "https://images.chesscomfiles.com/a.png", name: "H" })) as unknown as typeof fetch,
+      fetch: vi.fn(async () =>
+        json({ avatar: "https://images.chesscomfiles.com/a.png", name: "H" }),
+      ) as unknown as typeof fetch,
     });
-    expect(await c2.getProfile("hikaru")).toEqual({ avatar: "https://images.chesscomfiles.com/a.png", name: "H" });
+    expect(await c2.getProfile("hikaru")).toEqual({
+      avatar: "https://images.chesscomfiles.com/a.png",
+      name: "H",
+    });
   });
 });

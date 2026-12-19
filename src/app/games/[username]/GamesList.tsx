@@ -31,14 +31,13 @@ export function GamesList() {
         {state.games?.map((g) => (
           <li
             key={g.id}
-            aria-disabled={g.rules !== "chess" || undefined}
             className={`flex justify-between gap-4 py-2 font-mono text-sm ${g.rules !== "chess" ? "opacity-50" : ""}`}
           >
             <span>
               {g.white.name} vs {g.black.name}
             </span>
             <span className="text-fg-dim">
-              {g.result} · {g.timeClass} · {g.rules === "chess" ? "" : `${g.rules} (unsupported)`}
+              {g.result} · {g.timeClass} · {g.rules === "chess" ? "" : `${g.rules} (not supported)`}
             </span>
           </li>
         ))}

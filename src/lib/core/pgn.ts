@@ -14,7 +14,8 @@ const HEADER_RE = /^\s*\[(\w+)\s+"((?:[^"\\]|\\.)*)"\s*\]\s*$/;
 
 /** Split a multi-game PGN file into individual game texts. */
 export function splitPgn(text: string): string[] {
-  if (text.length > MAX_PGN_BYTES * 10) throw new PgnError("PGN file is too large (max 10 MB).");
+  if (text.length > MAX_PGN_BYTES * 10)
+    throw new PgnError("PGN file is too large (max 10M characters).");
   const games: string[] = [];
   let cur: string[] = [];
   let sawMoves = false;
@@ -41,7 +42,10 @@ export function parseHeaders(text: string): Record<string, string> {
   return headers;
 }
 
-type Token = { kind: "move"; san: string } | { kind: "comment"; text: string } | { kind: "result"; value: string };
+type Token =
+  | { kind: "move"; san: string }
+  | { kind: "comment"; text: string }
+  | { kind: "result"; value: string };
 
 /** Tokenize movetext: drops variations, NAGs, move numbers; keeps comments for %clk. */
 function tokenize(movetext: string): Token[] {
@@ -138,12 +142,25 @@ export function hashString(s: string): string {
 }
 
 /** chess.com game URL → { kind, numeric id }. */
-export function parseGameUrl(url: string | undefined): { kind: "live" | "daily"; id: string } | null {
-  const m = url && /^https?:\/\/(?:www\.)?chess\.com\/(?:game\/)?(live|daily)\/(?:game\/)?(\d+)(?=$|[/?#])/.exec(url);
+export function parseGameUrl(
+  url: string | undefined,
+): { kind: "live" | "daily"; id: string } | null {
+  const m =
+    url &&
+    /^https?:\/\/(?:www\.)?chess\.com\/(?:game\/)?(live|daily)\/(?:game\/)?(\d+)(?=$|[/?#])/.exec(
+      url,
+    );
   return m ? { kind: m[1] as "live" | "daily", id: m[2] } : null;
 }
 
-export const chesscomIdFromUrl = (url: string | undefined): string | undefined => parseGameUrl(url)?.id;
+/** Stable app id: live ids bare, daily ids prefixed (separate id spaces on chess.com). */
+export const gameIdOf = (ref: { kind: "live" | "daily"; id: string }) =>
+  ref.kind === "daily" ? `daily-${ref.id}` : ref.id;
+
+export const chesscomIdFromUrl = (url: string | undefined): string | undefined => {
+  const ref = parseGameUrl(url);
+  return ref ? gameIdOf(ref) : undefined;
+};
 
 export function validateFen(fen: string): string {
   try {
@@ -159,9 +176,11 @@ export function parsePgn(
   opts: { source?: ParsedGame["source"]; id?: string; url?: string } = {},
 ): ParsedGame {
   const source = opts.source ?? "pgn";
-  if (new TextEncoder().encode(text).length > MAX_PGN_BYTES) throw new PgnError("PGN is too large (max 1 MB).");
+  if (text.length > MAX_PGN_BYTES || new TextEncoder().encode(text).length > MAX_PGN_BYTES)
+    throw new PgnError("PGN is too large (max 1 MB).");
   const normalized = text.replace(/\r\n?/g, "\n").trim();
   if (!normalized) throw new PgnError("PGN is empty.");
+  // ponytail: a header-shaped line inside a multi-line comment after moves false-positives here; rare.
   if (splitPgn(normalized).length > 1) throw new PgnError("Multiple games found; pick one.");
   const headers = parseHeaders(normalized);
   const movetext = normalized
@@ -216,7 +235,9 @@ export function parsePgn(
   const date = (headers.EndDate ?? headers.UTCDate ?? headers.Date)?.replace(/\./g, "-");
   const time = headers.EndTime ?? headers.UTCTime;
   if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    const ms = Date.parse(`${date}T${time && /^\d{2}:\d{2}:\d{2}$/.test(time) ? time : "00:00:00"}Z`);
+    const ms = Date.parse(
+      `${date}T${time && /^\d{2}:\d{2}:\d{2}$/.test(time) ? time : "00:00:00"}Z`,
+    );
     if (Number.isFinite(ms)) endTime = Math.floor(ms / 1000);
   }
 
