@@ -1,0 +1,8 @@
+[Event "Endgame study"]
+[White "W"]
+[Black "B"]
+[Result "*"]
+[SetUp "1"]
+[FEN "4k3/P7/8/8/8/8/8/4K3 w - - 0 1"]
+
+1. a8=Q+ Kd7 2. Qb7+ *
