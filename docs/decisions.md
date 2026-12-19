@@ -9,4 +9,4 @@ One line each: decision — why.
 - Production domain `https://kibitz.adityasawant.dev` — default for `NEXT_PUBLIC_APP_URL` (metadata base, extension default app domain; spec §15.8).
 - `typecheck` runs `next typegen` first — global route types (`LayoutProps`) are generated, not committed.
 - `AGENTS.md` committed — `next dev` re-creates it; committing keeps tree clean.
-- Favicon reused from owner's portfolio (`R:/adityasawant`, same file as optimus) — owner request; replaces Next default.
+- Favicon reused from owner's portfolio — owner request; replaces Next default.

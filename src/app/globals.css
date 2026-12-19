@@ -9,9 +9,9 @@
   --color-fg: var(--fg);
   --color-fg-dim: var(--fg-dim);
   --color-accent: var(--accent);
-  --font-display: var(--font-display);
-  --font-sans: var(--font-body);
-  --font-mono: var(--font-mono);
+  --font-display: var(--font-display-src);
+  --font-sans: var(--font-body-src);
+  --font-mono: var(--font-mono-src);
 }
 
 body {
