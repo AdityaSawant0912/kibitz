@@ -1,0 +1,22 @@
+/* Design tokens. Placeholder set; full system lands in Phase 4 (spec §8.7). */
+:root {
+  --bg: #0b0f17;
+  --panel: #121826;
+  --panel-2: #1a2233;
+  --line: #263046;
+  --fg: #e6eaf2;
+  --fg-dim: #8b95a8;
+  --accent: #b8f53d;
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --bg: #f6f7f9;
+  --panel: #ffffff;
+  --panel-2: #eef0f4;
+  --line: #d7dbe3;
+  --fg: #101521;
+  --fg-dim: #566074;
+  --accent: #4d7c0f;
+  color-scheme: light;
+}
