@@ -10,7 +10,11 @@ export function winPctFromCp(cp: number): number {
   return 50 + 50 * (2 / (1 + Math.exp(-CONFIG.WIN_PCT_K * c)) - 1);
 }
 
-/** Equivalent cp for a line, white-perspective; mates map to ±10000 before clamping. */
+/**
+ * Equivalent cp for a line, white-perspective; mates map to ±10000 before clamping.
+ * `mate: 0` (side to move already mated) has no sign here: callers must mark such positions
+ * `terminal` (analyzeGame does, and never sends them to the engine).
+ */
 export function lineCp(line: EngineLine): number {
   if (line.mate !== undefined) return line.mate > 0 ? 10000 : line.mate < 0 ? -10000 : 0;
   return line.scoreCp ?? 0;

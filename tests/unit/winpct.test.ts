@@ -3,6 +3,7 @@ import * as fc from "fast-check";
 import { CONFIG } from "@/lib/core/config";
 import {
   clampCp,
+  lineCp,
   forMover,
   lineWinPct,
   positionCp,
@@ -35,6 +36,10 @@ describe("lines and positions", () => {
   test("mate maps to extremes", () => {
     expect(lineWinPct({ multipv: 1, depth: 10, mate: 3, pv: [] })).toBe(winPctFromCp(CONFIG.CP_CLAMP));
     expect(lineWinPct({ multipv: 1, depth: 10, mate: -2, pv: [] })).toBe(winPctFromCp(-CONFIG.CP_CLAMP));
+  });
+  test("lineCp", () => {
+    expect(lineCp({ multipv: 1, depth: 1, scoreCp: -42, pv: [] })).toBe(-42);
+    expect(lineCp({ multipv: 1, depth: 1, mate: 0, pv: [] })).toBe(0); // documented: needs `terminal`
   });
   test("terminal positions", () => {
     const base = { ply: 0, lines: [], legalMoveCount: 0 };

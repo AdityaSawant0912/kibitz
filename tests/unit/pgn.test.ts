@@ -138,3 +138,31 @@ describe("helpers", () => {
     expect(gameFromFen(START_FEN).plies).toHaveLength(0);
   });
 });
+
+describe("review regressions (phase 1)", () => {
+  test("stray and unmatched braces/parens do not hang", { timeout: 2000 }, () => {
+    expect(parsePgn("1. e4 } e5 2. Nf3 *").plies).toHaveLength(3);
+    expect(parsePgn("1. e4 e5 {unterminated").plies).toHaveLength(2);
+    expect(parsePgn("1. e4 ; comment ( with paren\ne5 *").plies).toHaveLength(2);
+    expect(parsePgn("1. e4 ) e5 (2. d4 *").plies).toHaveLength(2);
+  });
+  test("%clk inside a variation is ignored", () => {
+    const g = parsePgn("1. e4 {[%clk 0:01:00]} (1. d4 {[%clk 0:00:10]}) 1... e5 {[%clk 0:00:59]} *");
+    expect(g.plies.map((p) => p.clockMs)).toEqual([60000, 59000]);
+  });
+  test("multi-game string to parsePgn is rejected", () => {
+    expect(() => parsePgn(fixture("pgn", "multi.pgn"))).toThrow(/Multiple games/);
+  });
+  test("termination ignores usernames", () => {
+    expect(terminationOf("TimeTraveler won by abandonment")).toBe("abandoned");
+    expect(terminationOf("Resigner99 won on time")).toBe("timeout");
+    expect(terminationOf("Game drawn by timeout vs insufficient material")).toBe("insufficient");
+  });
+  test("chess.com host anchored", () => {
+    expect(chesscomIdFromUrl("https://evilchess.com/live/123")).toBeUndefined();
+    expect(chesscomIdFromUrl("https://chess.com/game/live/123")).toBe("123");
+  });
+  test("size limit counts bytes", () => {
+    expect(() => parsePgn("é".repeat(600_000))).toThrow(/too large/);
+  });
+});

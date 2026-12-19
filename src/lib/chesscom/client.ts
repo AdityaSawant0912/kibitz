@@ -18,6 +18,8 @@ export function memoryCache(now: () => number = Date.now): ArchiveCache {
       return e.data;
     },
     async set(url, data, ttlMs) {
+      // ponytail: sweep expired on write; fine for tens of entries.
+      for (const [k, v] of m) if (v.exp < now()) m.delete(k);
       m.set(url, { data, exp: now() + ttlMs });
     },
   };
@@ -26,9 +28,25 @@ export function memoryCache(now: () => number = Date.now): ArchiveCache {
 export interface ClientOptions {
   fetch?: typeof fetch;
   cache?: ArchiveCache;
-  sleep?: (ms: number) => Promise<void>;
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  timeoutMs?: number;
   now?: () => Date;
   maxRetries?: number;
+}
+
+function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(t);
+        reject(signal.reason);
+      },
+      { once: true },
+    );
+  });
 }
 
 const CURRENT_MONTH_TTL = 2 * 60_000;
@@ -37,7 +55,8 @@ const PAST_MONTH_TTL = 7 * 24 * 3_600_000;
 export function createClient(opts: ClientOptions = {}) {
   const f = opts.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const cache = opts.cache ?? memoryCache();
-  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const sleep = opts.sleep ?? abortableSleep;
+  const timeoutMs = opts.timeoutMs ?? 15_000;
   const now = opts.now ?? (() => new Date());
   const maxRetries = opts.maxRetries ?? 4;
 
@@ -46,23 +65,35 @@ export function createClient(opts: ClientOptions = {}) {
     if (hit !== undefined) return hit as T;
     for (let attempt = 0; ; attempt++) {
       let res: Response;
+      const timeout = AbortSignal.timeout(timeoutMs);
       try {
-        res = await f(url, { signal, headers: { Accept: "application/json" } });
+        res = await f(url, {
+          signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+          headers: { Accept: "application/json" },
+        });
       } catch (e) {
-        if ((e as Error).name === "AbortError") throw e;
+        if (signal?.aborted) throw e;
+        if (timeout.aborted) throw new ChesscomError("chess.com took too long to answer.", "network");
         throw new ChesscomError("Network error. Are you offline?", "network");
       }
       if (res.status === 429 && attempt < maxRetries) {
-        await sleep(1000 * 2 ** attempt);
+        const retryAfter = Number(res.headers.get("retry-after"));
+        await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 1000 * 2 ** attempt, signal);
         continue;
       }
       if (res.status === 429) throw new ChesscomError("chess.com rate limit. Try again in a minute.", "rate-limited", 429);
       if (res.status === 404 || res.status === 410)
         throw new ChesscomError("No chess.com player with that username.", "not-found", res.status);
       if (!res.ok) throw new ChesscomError(`chess.com returned HTTP ${res.status}.`, "http", res.status);
-      const data = (await res.json()) as T;
+      let data: unknown;
+      try {
+        data = await res.json();
+      } catch {
+        throw new ChesscomError("chess.com sent an unreadable response.", "http", res.status);
+      }
+      if (!data || typeof data !== "object") throw new ChesscomError("chess.com sent an empty response.", "http");
       await cache.set(url, data, ttlMs);
-      return data;
+      return data as T;
     }
   }
 
@@ -75,7 +106,8 @@ export function createClient(opts: ClientOptions = {}) {
   async function listArchives(username: string, signal?: AbortSignal): Promise<string[]> {
     const u = normalizeUsername(username);
     const data = await getJson<{ archives?: string[] }>(`${API}/${u}/games/archives`, CURRENT_MONTH_TTL, signal);
-    return [...(data.archives ?? [])].reverse(); // newest first
+    const list = Array.isArray(data.archives) ? data.archives.filter((a) => typeof a === "string") : [];
+    return list.reverse(); // newest first
   }
 
   async function getMonth(archiveUrl: string, signal?: AbortSignal): Promise<GameSummary[]> {
@@ -84,8 +116,14 @@ export function createClient(opts: ClientOptions = {}) {
     }
     const ttl = isCurrentMonth(archiveUrl) ? CURRENT_MONTH_TTL : PAST_MONTH_TTL;
     const data = await getJson<{ games?: RawGame[] }>(archiveUrl, ttl, signal);
-    return (data.games ?? [])
-      .map(normalizeGame)
+    return (Array.isArray(data.games) ? data.games : [])
+      .map((g) => {
+        try {
+          return normalizeGame(g);
+        } catch {
+          return null; // one malformed game must not sink the month
+        }
+      })
       .filter((g): g is GameSummary => g !== null)
       .sort((a, b) => b.endTime - a.endTime);
   }
@@ -129,7 +167,10 @@ export function createClient(opts: ClientOptions = {}) {
 
   async function getProfile(username: string, signal?: AbortSignal): Promise<{ avatar?: string; name?: string }> {
     const u = normalizeUsername(username);
-    return getJson(`${API}/${u}`, PAST_MONTH_TTL, signal);
+    const p = await getJson<Record<string, unknown>>(`${API}/${u}`, PAST_MONTH_TTL, signal);
+    const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+    const avatar = str(p.avatar);
+    return { avatar: avatar?.startsWith("https://") ? avatar : undefined, name: str(p.name) };
   }
 
   return { listArchives, getMonth, listGames, findGame, getProfile };

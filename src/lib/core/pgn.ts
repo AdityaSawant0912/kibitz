@@ -14,6 +14,7 @@ const HEADER_RE = /^\s*\[(\w+)\s+"((?:[^"\\]|\\.)*)"\s*\]\s*$/;
 
 /** Split a multi-game PGN file into individual game texts. */
 export function splitPgn(text: string): string[] {
+  if (text.length > MAX_PGN_BYTES * 10) throw new PgnError("PGN file is too large (max 10 MB).");
   const games: string[] = [];
   let cur: string[] = [];
   let sawMoves = false;
@@ -64,8 +65,8 @@ function tokenize(movetext: string): Token[] {
     } else if (ch === ")") {
       depth = Math.max(0, depth - 1);
       i++;
-    } else if (/\s/.test(ch)) {
-      i++;
+    } else if (/\s/.test(ch) || ch === "}") {
+      i++; // whitespace or stray "}"
     } else {
       let j = i;
       while (j < n && !/[\s{}();]/.test(movetext[j])) j++;
@@ -106,16 +107,17 @@ export function timeClassOf(tc: string | undefined): TimeClass | undefined {
 
 export function terminationOf(raw: string | undefined): string | undefined {
   if (!raw) return undefined;
-  const t = raw.toLowerCase();
+  // "<winner> won by X" / "Game drawn by X": classify only the reason phrase.
+  const t = (/\b(?:by|on)\s+(.*)$/i.exec(raw)?.[1] ?? raw).toLowerCase();
   const map: [RegExp, string][] = [
     [/checkmate/, "checkmate"],
     [/resign/, "resignation"],
-    [/time|timeout/, "timeout"],
     [/abandon/, "abandoned"],
+    [/insufficient/, "insufficient"],
+    [/time/, "timeout"],
     [/agreement|agreed/, "agreement"],
     [/stalemate/, "stalemate"],
     [/repetition/, "repetition"],
-    [/insufficient/, "insufficient"],
     [/50|fifty/, "50-move"],
   ];
   return map.find(([re]) => re.test(t))?.[1] ?? t;
@@ -137,7 +139,7 @@ export function hashString(s: string): string {
 
 /** chess.com game URL → { kind, numeric id }. */
 export function parseGameUrl(url: string | undefined): { kind: "live" | "daily"; id: string } | null {
-  const m = url && /chess\.com\/(?:game\/)?(live|daily)\/(?:game\/)?(\d+)(?=$|[/?#])/.exec(url);
+  const m = url && /^https?:\/\/(?:www\.)?chess\.com\/(?:game\/)?(live|daily)\/(?:game\/)?(\d+)(?=$|[/?#])/.exec(url);
   return m ? { kind: m[1] as "live" | "daily", id: m[2] } : null;
 }
 
@@ -157,9 +159,10 @@ export function parsePgn(
   opts: { source?: ParsedGame["source"]; id?: string; url?: string } = {},
 ): ParsedGame {
   const source = opts.source ?? "pgn";
-  if (text.length > MAX_PGN_BYTES) throw new PgnError("PGN is too large (max 1 MB).");
+  if (new TextEncoder().encode(text).length > MAX_PGN_BYTES) throw new PgnError("PGN is too large (max 1 MB).");
   const normalized = text.replace(/\r\n?/g, "\n").trim();
   if (!normalized) throw new PgnError("PGN is empty.");
+  if (splitPgn(normalized).length > 1) throw new PgnError("Multiple games found; pick one.");
   const headers = parseHeaders(normalized);
   const movetext = normalized
     .split("\n")

@@ -94,10 +94,23 @@ function openingNameFromEcoUrl(eco: string | undefined): string | undefined {
   // chess.com `eco` is a URL like https://www.chess.com/openings/Sicilian-Defense-Najdorf...
   const m = eco && /\/openings\/([^?#]+)/.exec(eco);
   if (!m) return undefined;
-  return decodeURIComponent(m[1]).replace(/-/g, " ").replace(/\s+\d+\.\.\..*$|\s+\d+\..*$/, "");
+  let s: string;
+  try {
+    s = decodeURIComponent(m[1]);
+  } catch {
+    s = m[1];
+  }
+  // Cut the trailing move list: "...7.O-O" or "-3.Nd2-h6".
+  s = s.split(/\.{3}\d|-\d+\./)[0];
+  return s.replace(/-/g, " ").trim() || undefined;
 }
 
+/** Stable app id: live ids bare, daily ids prefixed (separate id spaces on chess.com). */
+export const gameIdOf = (ref: { kind: "live" | "daily"; id: string }) =>
+  ref.kind === "daily" ? `daily-${ref.id}` : ref.id;
+
 export function normalizeGame(raw: RawGame): GameSummary | null {
+  if (!raw || typeof raw.url !== "string" || !raw.white?.username || !raw.black?.username) return null;
   const ref = parseGameUrl(raw.url);
   if (!ref) return null;
   const tc = TIME_CLASSES.includes(raw.time_class as TimeClass)
@@ -105,7 +118,7 @@ export function normalizeGame(raw: RawGame): GameSummary | null {
     : (timeClassOf(raw.time_control) ?? "rapid");
   const ecoHeader = raw.pgn && /\[ECO "([^"]+)"\]/.exec(raw.pgn)?.[1];
   return {
-    id: ref.id,
+    id: gameIdOf(ref),
     url: raw.url,
     kind: ref.kind,
     white: { name: raw.white.username, rating: raw.white.rating, result: raw.white.result },

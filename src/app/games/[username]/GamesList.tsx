@@ -18,14 +18,22 @@ export function GamesList() {
     return () => ac.abort();
   }, [username]);
 
-  if (state.error) return <p role="alert">{state.error}</p>;
-  if (!state.games) return <p className="text-fg-dim">Loading games…</p>;
   return (
     <>
       <h1 className="font-display mb-4 text-3xl font-bold">{username}</h1>
+      {state.error && <p role="alert">{state.error}</p>}
+      {!state.games && !state.error && (
+        <p role="status" className="text-fg-dim">
+          Loading games…
+        </p>
+      )}
       <ul className="divide-line divide-y">
-        {state.games.map((g) => (
-          <li key={g.id} className="flex justify-between gap-4 py-2 font-mono text-sm">
+        {state.games?.map((g) => (
+          <li
+            key={g.id}
+            aria-disabled={g.rules !== "chess" || undefined}
+            className={`flex justify-between gap-4 py-2 font-mono text-sm ${g.rules !== "chess" ? "opacity-50" : ""}`}
+          >
             <span>
               {g.white.name} vs {g.black.name}
             </span>
