@@ -46,3 +46,6 @@ One line each: decision — why.
 - Pool size and hash changes apply lazily via `EnginePool.configure()` at the next run; workers already spawned keep their hash until respawned. Avoids tearing down a pool another caller is about to use.
 - Batch-queue UI state lives in `queue-store.ts` (zustand only); the header indicator dynamic-imports `queue.ts` (Dexie + analysis). Keeps Dexie out of every page's initial JS (privacy page 224 → 176 KB gz). Engine code is never in a marketing page's initial bundle.
 - Analyze: always promotes to a queen on board input (under-promotion via PGN paste); variations (S) deferred to the backlog.
+- Stats: means are unweighted per game (each game counts once, matching how chess.com reports averages); rates (blunders, misses, mistakes by phase/clock) use scored moves only (book and forced excluded). Date filters are local calendar days, inclusive.
+- Stats header uses initials, not the chess.com avatar: avoids widening `img-src` to a third-party CDN and an extra request per visit (spec §8.5 allows the fallback).
+- Label distribution is one bar per label (glyph + name), filtered by time class, instead of stacked bars by time class: 11 categorical colours can't be told apart in a stack.

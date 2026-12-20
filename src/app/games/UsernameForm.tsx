@@ -9,9 +9,11 @@ const LAST_USER = "kibitz.lastUser";
 export function UsernameForm({
   autoFocus = false,
   size = "md",
+  base = "/games",
 }: {
   autoFocus?: boolean;
   size?: "md" | "lg";
+  base?: "/games" | "/stats";
 }) {
   const router = useRouter();
   const [value, setValue] = useState("");
@@ -29,7 +31,7 @@ export function UsernameForm({
         try {
           const u = normalizeUsername(value);
           localStorage.setItem(LAST_USER, u);
-          router.push(`/games/${u}`);
+          router.push(`${base}/${u}`);
         } catch (err) {
           setError((err as Error).message);
         }
