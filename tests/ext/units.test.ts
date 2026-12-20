@@ -12,6 +12,19 @@ describe("gameIdFromUrl", () => {
       id: "123",
       kind: "daily",
     });
+    // Shapes seen on chess.com in Dec 2026: /live/game/<id> (redirect target), /game/<id> (playing).
+    expect(gameIdFromUrl("https://www.chess.com/live/game/190175188928")).toEqual({
+      id: "190175188928",
+      kind: "live",
+    });
+    expect(gameIdFromUrl("https://www.chess.com/daily/game/55")).toEqual({
+      id: "55",
+      kind: "daily",
+    });
+    expect(gameIdFromUrl("https://www.chess.com/game/190175188928")).toEqual({
+      id: "190175188928",
+      kind: "unknown",
+    });
     for (const u of [
       "https://www.chess.com/play/online",
       "https://evil.com/game/live/1",

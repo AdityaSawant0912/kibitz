@@ -6,12 +6,13 @@ Verified on 2026-12-19 in Brave, logged out, on a public finished game
 
 ## URL patterns
 
-| Page                          | Pattern                                                                     | Notes                                                 |
-| ----------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------- |
-| Finished / archived live game | `/game/live/<numericId>`                                                    | Title: `Chess: <white> vs <black> - <id> - Chess.com` |
-| Daily game                    | `/game/daily/<numericId>`                                                   | Same viewer component                                 |
-| Playing a live game           | `/play/online`, `/game/live/<id>` (URL switches to the game id once paired) | Treat like any game page: wait for game-over signals  |
-| Analysis board                | `/analysis/...`                                                             | Not matched (no game id)                              |
+| Page                          | Pattern                                                                   | Notes                                                                 |
+| ----------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Finished / archived live game | `/game/live/<numericId>`                                                  | Title: `Chess: <white> vs <black> - <id> - Chess.com`                 |
+| Daily game                    | `/game/daily/<numericId>`                                                 | Same viewer component                                                 |
+| Playing a live game           | starts on `/play/online`; URL then switches **without a page load** (SPA) | Content script must already be injected: match all of `www.chess.com` |
+| Other shapes (2026-12-20)     | `/game/<id>` redirects to `/live/game/<id>`; `/daily/game/<id>`           | `/game/<id>`: kind unknown, daily if the clocks count days            |
+| Analysis board                | `/analysis/...`                                                           | Not matched (no game id)                                              |
 
 Game id = last path segment, digits only. It matches the tail of the Published-Data API `url`.
 

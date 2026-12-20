@@ -123,6 +123,23 @@ describe("fair play", () => {
   });
 });
 
+test("game started on /play/online (SPA): detector picks up the /game/<id> URL once paired", async () => {
+  let href = "https://www.chess.com/play/online";
+  vi.spyOn(window, "location", "get").mockImplementation(() => ({ href }) as Location);
+  document.body.innerHTML = html("in-progress");
+  const spy = vi.spyOn(loaders, "afterGame");
+  const stop = main(document);
+  await vi.advanceTimersByTimeAsync(3000);
+  href = "https://www.chess.com/game/190175188928"; // pushState after pairing, no page load
+  document.body.innerHTML = html("finished");
+  await vi.advanceTimersByTimeAsync(3000);
+  stop();
+  vi.useRealTimers();
+  await vi.waitFor(() => expect(sent).toHaveLength(1));
+  expect(spy).toHaveBeenCalledTimes(1);
+  expect(sent[0]).toMatchObject({ gameId: "190175188928" });
+});
+
 test("finished daily game: message uses the app's daily- id", async () => {
   onGamePage("777", "daily");
   document.body.innerHTML = html("finished");

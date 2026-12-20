@@ -69,7 +69,7 @@ expect("host_permissions", m.host_permissions, ["https://www.chess.com/*"]);
 expect("optional_permissions", m.optional_permissions, undefined);
 expect("content_scripts", m.content_scripts, [
   {
-    matches: ["https://www.chess.com/game/live/*", "https://www.chess.com/game/daily/*"],
+    matches: ["https://www.chess.com/*"],
     js: ["content.js"],
     run_at: "document_idle",
   },
