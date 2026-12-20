@@ -11,12 +11,17 @@ import { QUEUE_FLAG, useQueue } from "./queue-store";
 
 export { useQueue };
 
-let running = false;
+let draining: Promise<void> | null = null;
 let ac: AbortController | null = null;
 
 async function refresh() {
   const rows = await db().queue.orderBy("addedAt").toArray();
   useQueue.setState({ rows });
+  if (!rows.some((r) => r.status === "pending" || r.status === "running")) {
+    // Nothing left: a stale pause must not hold back the next batch.
+    localStorage.removeItem("kibitz.queue.paused");
+    useQueue.setState({ paused: false });
+  }
   if (rows.some((r) => r.status === "pending" || r.status === "running"))
     localStorage.setItem(QUEUE_FLAG, "1");
   else localStorage.removeItem(QUEUE_FLAG);
@@ -96,13 +101,19 @@ export async function clearFinished() {
 
 export async function clearQueue() {
   ac?.abort();
+  await draining; // let the aborted game finish unwinding before anything is deleted
   await db().queue.clear();
   await refresh();
 }
 
-async function drain() {
-  if (running) return;
-  running = true;
+function drain(): Promise<void> {
+  draining ??= drainLoop().finally(() => {
+    draining = null;
+  });
+  return draining;
+}
+
+async function drainLoop() {
   const database = db();
   try {
     useQueue.setState({ error: undefined });
@@ -157,14 +168,17 @@ async function drain() {
     useQueue.setState({ error: (e as Error).message });
     pauseQueue();
   } finally {
-    running = false;
     ac = null;
   }
   // Resume may have been pressed while an aborted run was still unwinding (its drain() call
-  // returned early); pick the remaining rows up now.
-  if (
-    !useQueue.getState().paused &&
-    (await database.queue.where("status").equals("pending").count())
-  )
-    void drain();
+  // joined this run); pick the remaining rows up once this run has fully exited.
+  try {
+    if (
+      !useQueue.getState().paused &&
+      (await database.queue.where("status").equals("pending").count())
+    )
+      setTimeout(() => void drain(), 0);
+  } catch {
+    /* IndexedDB gone: nothing to resume */
+  }
 }

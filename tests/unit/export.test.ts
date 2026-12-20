@@ -1,8 +1,18 @@
 import { expect, test } from "vitest";
 import { validateExport } from "@/app/settings/SettingsForm";
 
-const game = { id: "g", game: { plies: [], white: { name: "a" }, black: { name: "b" } } };
-const review = { key: "k", gameId: "g", review: { schemaVersion: 1, moves: [], summary: {} } };
+const ply = { san: "e4", uci: "e2e4", fenBefore: "x", fenAfter: "y" };
+const game = {
+  id: "g",
+  game: { plies: [ply], white: { name: "a" }, black: { name: "b" }, initialFen: "x" },
+};
+const side = { accuracyByPhase: {}, counts: {} };
+const move = { ply: 0, color: "w", san: "e4", label: "book", accuracy: 100 };
+const review = {
+  key: "k",
+  gameId: "g",
+  review: { schemaVersion: 1, moves: [move], winPcts: [], summary: { w: side, b: side } },
+};
 
 test("validateExport accepts a well-formed export", () => {
   expect(validateExport({ app: "kibitz", games: [game], reviews: [review] })).toMatchObject({

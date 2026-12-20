@@ -12,6 +12,7 @@ type Outcome = "win" | "loss" | "draw";
 type View = "cards" | "table";
 
 const PAGE = 40;
+const MAX_AUTO_LOADS = 2;
 const TIME_CLASSES: TimeClass[] = ["bullet", "blitz", "rapid", "daily"];
 
 function sideOf(g: GameSummary, user: string): Color {
@@ -134,6 +135,12 @@ export function GamesList() {
     });
   }, [games, f, username]);
   const shownCount = shown.length;
+  const filtered =
+    f.tc !== "all" || f.color !== "any" || f.outcome !== "any" || f.rated || f.q.trim() !== "";
+  const autoLoads = useRef(0);
+  useEffect(() => {
+    autoLoads.current = 0;
+  }, [f]);
 
   // Infinite scroll: load the next months when the sentinel comes into view.
   const sentinel = useRef<HTMLDivElement>(null);
@@ -142,12 +149,22 @@ export function GamesList() {
     // Auto-load only while the filters show something; otherwise a filter matching nothing
     // would page through the whole archive. The "Load older games" button still works.
     if (!el || next === null || loading || error || shownCount === 0) return;
-    const io = new IntersectionObserver((e) => e[0].isIntersecting && loadMore(next), {
-      rootMargin: "400px",
-    });
+    // With a filter active, a narrow filter could still page through the whole archive:
+    // allow a few automatic loads per filter change, then fall back to the button.
+    if (filtered && autoLoads.current >= MAX_AUTO_LOADS) return;
+    const io = new IntersectionObserver(
+      (e) => {
+        if (!e[0].isIntersecting) return;
+        autoLoads.current++;
+        void loadMore(next);
+      },
+      {
+        rootMargin: "400px",
+      },
+    );
     io.observe(el);
     return () => io.disconnect();
-  }, [next, loading, error, loadMore, shownCount]);
+  }, [next, loading, error, loadMore, shownCount, filtered]);
 
   const queueErrors = new Map(queue.rows.map((r) => [r.gameId, r.error]));
   const queuedStatus = useMemo(

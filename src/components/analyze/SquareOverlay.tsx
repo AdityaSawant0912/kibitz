@@ -56,6 +56,9 @@ export function SquareOverlay({
         drag.current.from = at(e);
         drag.current.suppressClick = false; // a mouse drag fires no button click, so clear any stale flag here
       }}
+      onKeyDown={() => {
+        drag.current.suppressClick = false; // keyboard activation is never part of a drag
+      }}
       onPointerUp={(e) => {
         const to = at(e);
         const { from } = drag.current;

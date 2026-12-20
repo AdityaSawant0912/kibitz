@@ -68,7 +68,7 @@ const FAQ = [
   },
   {
     q: "How fast is it?",
-    a: "In our benchmark a 40-move game took about 10 seconds on an 8-core laptop at the Standard preset, and about 17 seconds on 4 cores. Slower machines take longer. You can browse the game while it runs, and results are cached.",
+    a: "On our 16-core test machine a 40-move game took about 10 seconds at the Standard preset with 8 engine workers, and 17.5 seconds with 4. Expect roughly 1.5–2× that on a typical 4-core laptop. You can browse the game while it runs, and results are cached.",
   },
   {
     q: "What do you store?",

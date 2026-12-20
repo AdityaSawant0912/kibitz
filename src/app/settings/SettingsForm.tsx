@@ -92,14 +92,27 @@ export function validateExport(data: unknown): {
   )
     throw new Error(`not a ${APP_NAME} export file.`);
   const bad = (what: string, i: number) => new Error(`${what} #${i + 1} is malformed.`);
+  const num = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+  const ply = (p: unknown) =>
+    isObj(p) && str(p.san) && str(p.uci) && str(p.fenBefore) && str(p.fenAfter);
+  const move = (m: unknown) =>
+    isObj(m) &&
+    num(m.ply) &&
+    (m.color === "w" || m.color === "b") &&
+    str(m.san) &&
+    str(m.label) &&
+    num(m.accuracy);
+  const side = (x: unknown) => isObj(x) && isObj(x.accuracyByPhase) && isObj(x.counts);
   data.games.forEach((g, i) => {
     if (
       !isObj(g) ||
       !str(g.id) ||
       !isObj(g.game) ||
       !Array.isArray(g.game.plies) ||
+      !g.game.plies.every(ply) ||
       !isObj(g.game.white) ||
-      !isObj(g.game.black)
+      !isObj(g.game.black) ||
+      !str(g.game.initialFen)
     )
       throw bad("game", i);
   });
@@ -111,7 +124,11 @@ export function validateExport(data: unknown): {
       !isObj(r.review) ||
       r.review.schemaVersion !== 1 ||
       !Array.isArray(r.review.moves) ||
-      !isObj(r.review.summary)
+      !r.review.moves.every(move) ||
+      !Array.isArray(r.review.winPcts) ||
+      !isObj(r.review.summary) ||
+      !side(r.review.summary.w) ||
+      !side(r.review.summary.b)
     )
       throw bad("review", i);
   });

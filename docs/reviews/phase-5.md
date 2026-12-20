@@ -40,3 +40,17 @@ Totals: 0 P0, 3 P1, 20 P2, 11 P3. Status: all fixed except where noted.
 | 5-32 | P3  | QueueIndicator           | Pause/Resume name lacks context                                     | fixed                                                                              |
 | 5-33 | P3  | SettingsForm             | "consider clearing old reviews"                                     | reworded                                                                           |
 | 5-34 | P3  | SettingsForm             | same file can't be re-imported                                      | fixed                                                                              |
+
+## Re-review (pass 2) — `ok.`
+
+All 34 confirmed fixed. New: 0 P0, 0 P1, 4 P2, 3 P3, all fixed:
+
+| ID   | Sev | Finding                                          | Fix                                                                 |
+| ---- | --- | ------------------------------------------------ | ------------------------------------------------------------------- |
+| 5-35 | P2  | speed copy named the wrong hardware              | names the 16-core test machine, worker counts, 1.5–2× laptop caveat |
+| 5-36 | P2  | `clearQueue` didn't wait for the aborted drain   | drain is a shared promise; `clearQueue` awaits it                   |
+| 5-37 | P2  | import validation was top-level only             | plies, moves, summary sides validated + unit cases                  |
+| 5-38 | P2  | narrow filters could still auto-page the archive | max 2 auto loads per filter change while filtered                   |
+| 5-39 | P3  | restart check could reject unhandled             | wrapped                                                             |
+| 5-40 | P3  | keyboard activation after a drag swallowed       | flag cleared on keydown                                             |
+| 5-41 | P3  | stale paused flag survived an empty queue        | cleared when no rows remain                                         |
