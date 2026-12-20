@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@usevantage/tracker':
+        specifier: ^5.1.0
+        version: 5.1.0(@usevantage/core@2.3.0)
       chess.js:
         specifier: ^1.4.0
         version: 1.4.0
@@ -989,6 +992,14 @@ packages:
     resolution: {integrity: sha512-DpLMlAqlrk4zBVK3DiDjwKD0oq7pZNy+8BiIBRuByqb6dm5jsdoLMhIiyh/xR7+WejaW/1Ui+XgbgMNa4+zWJg==}
     cpu: [x64]
     os: [win32]
+
+  '@usevantage/core@2.3.0':
+    resolution: {integrity: sha512-Fk+gzX5iFZnSHEbxUjYaj3wPizQdMUj1KwVpjOpjLSzUqAe6G3iQD9NoxQRw05kaBYshhntDS0+MXLs5xT3NFg==}
+
+  '@usevantage/tracker@5.1.0':
+    resolution: {integrity: sha512-pYrqX0v5YIfaMCswyay6IaNPOXiegCNJepbFnMrJEHSQxfHVLvxyvESLTgp7sO9LRFB0SXA6mJVxkGCdfmD/aQ==}
+    peerDependencies:
+      '@usevantage/core': ^2.3.0
 
   '@vitest/coverage-v8@5.1.2':
     resolution: {integrity: sha512-VG0JLv0T4kr1fR6QAfe8PTou+Frc4t0u4j+oKgDH3djJpFawzBfGyX14/z56NXoCTNem3OEphzCJhc4DkE62xQ==}
@@ -3373,6 +3384,12 @@ snapshots:
 
   '@unrs/resolver-binding-win32-x64-msvc@1.13.0':
     optional: true
+
+  '@usevantage/core@2.3.0': {}
+
+  '@usevantage/tracker@5.1.0(@usevantage/core@2.3.0)':
+    dependencies:
+      '@usevantage/core': 2.3.0
 
   '@vitest/coverage-v8@5.1.2(vitest@5.1.2)':
     dependencies:

@@ -4,7 +4,18 @@ import type { NextConfig } from "next";
 // 'unsafe-inline' scripts: Next's inline RSC bootstrap needs it on prerendered (PPR /
 // cacheComponents) pages, and nonces require fully dynamic rendering (see
 // node_modules/next/dist/docs/app/guides/content-security-policy.md). Everything else is
-// locked to 'self'; no third-party origins except the chess.com API and its avatar CDN.
+// locked to 'self'; no third-party origins except the chess.com API, its avatar CDN and the
+// owner's analytics collector when configured.
+// Optional analytics collector (owner's self-hosted Vantage), origin only; unset = no analytics.
+const vantage = (() => {
+  try {
+    return process.env.NEXT_PUBLIC_VANTAGE_ENDPOINT
+      ? new URL(process.env.NEXT_PUBLIC_VANTAGE_ENDPOINT).origin
+      : undefined;
+  } catch {
+    return undefined;
+  }
+})();
 const csp = [
   "default-src 'self'",
   // Dev only: React's dev build uses eval for error overlays and stack reconstruction.
@@ -12,7 +23,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://images.chesscomfiles.com",
   "font-src 'self'",
-  "connect-src 'self' https://api.chess.com",
+  `connect-src 'self' https://api.chess.com${vantage ? ` ${vantage}` : ""}`,
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",

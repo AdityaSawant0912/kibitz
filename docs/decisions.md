@@ -60,3 +60,12 @@ One line each: decision — why.
 - Lighthouse target read as desktop ≥ 90 (all pages 100) and a11y ≥ 95 everywhere (100). Mobile performance is 87–90 (simulated slow 4G over the framework bundle); recorded in docs/perf.md and the backlog rather than trimming React/Next.
 - Cross-browser: Playwright Firefox and WebKit run the smoke, analyze (WASM engine) and error specs. WebKit exposed a real bug (text typed before hydration was wiped): the username field is now uncontrolled.
 - Extension content script matches all of `https://www.chess.com/*` (was `/game/live/*` + `/game/daily/*`): chess.com moves from `/play/online` to the game URL by pushState, and Chrome injects content scripts only on page loads, so the detector never ran during a real game (owner report, 2026-12-20). It stays idle until the URL carries a game id. Accepted URL shapes: `/game/{live,daily}/<id>`, `/{live,daily}/game/<id>`, `/game/<id>`.
+
+## 2026-12-20 · Site analytics (supersedes spec §12 "no analytics" for the web app)
+
+The owner asked for usage analytics with their self-hosted Vantage collector, for personal use
+only (never sold). `src/lib/analytics.ts` sends pageviews, Web Vitals, JS errors and a few action
+events (`pgn.copy`, `fen.copy`, `engine.toggle`, `line.start`, `review.reanalyze`). Moves, evals
+and reviews are never sent. It is off unless `NEXT_PUBLIC_VANTAGE_ENDPOINT` is set at build; that
+origin is the only one added to the CSP. `/privacy` says what is sent. The extension is unchanged
+(still no analytics, enforced by `check-ext-bundle.ts`).

@@ -82,3 +82,22 @@ test("analyze: play, engine, setup, PGN chooser, full review, a11y", async ({ pa
     timeout: 120_000,
   });
 });
+
+test("promotion asks which piece", async ({ page }) => {
+  await page.goto("/analyze");
+  // Retry: text typed before hydration is dropped (WebKit).
+  await expect(async () => {
+    await page.getByLabel("PGN or FEN").fill(""); // same text again would fire no input event
+    await page.getByLabel("PGN or FEN").fill("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
+    await page.getByRole("button", { name: "Load", exact: true }).click();
+    await expect(page.getByRole("textbox", { name: "FEN", exact: true })).toHaveValue(/^4k3\/P7/, {
+      timeout: 1000,
+    });
+  }).toPass();
+  await sq(page, "a7").click();
+  await sq(page, "a8").click();
+  const picker = page.getByRole("dialog", { name: "Promote to" });
+  await expect(picker).toBeVisible();
+  await picker.getByRole("button", { name: "knight" }).click();
+  await expect(page.getByRole("button", { name: "a8=N", exact: true })).toBeVisible();
+});

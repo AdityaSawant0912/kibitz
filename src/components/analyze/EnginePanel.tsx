@@ -7,6 +7,7 @@ import type { EngineLine } from "@/lib/core/types";
 import { winPctFromCp } from "@/lib/core/winpct";
 import { EvalBar } from "@/components/review/EvalBar";
 import { useSettings } from "@/lib/settings";
+import { track } from "@/lib/analytics";
 
 type Uci = import("@/lib/engine/uci").UciEngine;
 
@@ -106,6 +107,7 @@ export function EnginePanel({ fen, orientation }: { fen: string | null; orientat
           aria-labelledby="engine-h"
           onClick={() => {
             setOn((v) => !v);
+            track("engine.toggle", { on: !on });
             setInfo(null);
             setError(undefined);
           }}
