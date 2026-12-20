@@ -81,15 +81,24 @@ export function StatsView() {
     let alive = true;
     (async () => {
       const database = db();
-      const reviews = await database.reviews.toArray();
-      const games = await database.games.bulkGet([...new Set(reviews.map((r) => r.gameId))]);
+      // Only this player's games, then only their reviews (not the whole cache).
+      const u = username.toLowerCase();
+      const games = await database.games
+        .filter(
+          (g) => g.game.white.name.toLowerCase() === u || g.game.black.name.toLowerCase() === u,
+        )
+        .toArray();
+      const reviews = await database.reviews
+        .where("gameId")
+        .anyOf(games.map((g) => g.id))
+        .toArray();
       const byId = new Map(games.filter((g) => g).map((g) => [g!.id, g!]));
       const rows = reviews.flatMap((r) => {
         const game = byId.get(r.gameId);
         return game ? [{ game, review: r.review }] : [];
       });
       if (alive) setAll(collect(rows, username));
-    })();
+    })().catch(() => alive && setAll([])); // IndexedDB unavailable: show the empty state, not a skeleton forever
     return () => {
       alive = false;
     };

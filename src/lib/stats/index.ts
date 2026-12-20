@@ -30,20 +30,33 @@ export interface StatsFilter {
 export const PHASES: Phase[] = ["opening", "middlegame", "endgame"];
 const BAD: Label[] = ["mistake", "blunder"];
 
-/** Join reviews with their games for one player; newest review per game wins. */
+/**
+ * Join reviews with their games for one player. When a game has reviews at several engine
+ * settings, the most common settings across the dataset win (so numbers stay comparable),
+ * then the newest.
+ */
 export function collect(
   rows: { game: GameRow; review: GameReview }[],
   username: string,
 ): StatsGame[] {
   const u = username.toLowerCase();
   const byId = new Map<string, StatsGame>();
+  const freq = new Map<string, number>();
+  for (const { review } of rows)
+    freq.set(review.settingsHash, (freq.get(review.settingsHash) ?? 0) + 1);
+  const rank = (r: GameReview) => freq.get(r.settingsHash) ?? 0;
   for (const { game, review } of rows) {
     const g = game.game;
     const color: Color | null =
       g.white.name.toLowerCase() === u ? "w" : g.black.name.toLowerCase() === u ? "b" : null;
     if (!color) continue;
     const prev = byId.get(g.id);
-    if (prev && prev.review.createdAt >= review.createdAt) continue;
+    if (
+      prev &&
+      (rank(prev.review) > rank(review) ||
+        (rank(prev.review) === rank(review) && prev.review.createdAt >= review.createdAt))
+    )
+      continue;
     const outcome: Outcome =
       g.result === "1/2-1/2" ? "draw" : (g.result === "1-0") === (color === "w") ? "win" : "loss";
     if (g.result === "*") continue; // unfinished: no outcome to aggregate
