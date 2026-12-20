@@ -70,7 +70,7 @@ async function runOnce(
   }
 }
 
-async function measureNps(): Promise<number> {
+async function measureNps(signal: AbortSignal): Promise<number> {
   const pool = new EnginePool({ size: 1, createPort: () => workerPort(ENGINE_URL) });
   try {
     await pool.warm();
@@ -82,9 +82,8 @@ async function measureNps(): Promise<number> {
           multipv: 1,
         },
       ],
-      {
-        movetimeMs: 2000,
-      },
+      { movetimeMs: 2000 },
+      { signal },
     );
     return r.get(0)?.nps ?? 0;
   } finally {
@@ -104,7 +103,7 @@ export function Bench() {
     setBusy(ac);
     try {
       setStatus("Measuring single-worker NPS…");
-      const nps = await measureNps();
+      const nps = await measureNps(ac.signal);
       for (const p of plan) {
         if (ac.signal.aborted) break;
         setStatus(`${PRESETS[p.preset].label}, ${p.pool} worker(s)…`);

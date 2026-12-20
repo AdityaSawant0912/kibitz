@@ -100,13 +100,8 @@ export async function analyzeGame(
       },
     },
   );
-  return out.map(
-    (pe, i) =>
-      pe ?? {
-        fen: positions[i].fen,
-        ply: i,
-        lines: [],
-        legalMoveCount: positions[i].legalMoveCount,
-      },
-  );
+  return out.map((pe, i) => {
+    if (!pe) throw new Error(`Position ${i} was not analysed`);
+    return pe;
+  });
 }

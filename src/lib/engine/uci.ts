@@ -110,13 +110,19 @@ export function toWhitePerspective(info: InfoLine, stm: "w" | "b"): EngineLine {
   };
 }
 
-type Waiter = { match: (line: string) => boolean; resolve: (line: string) => void };
+type Waiter = {
+  match: (line: string) => boolean;
+  resolve: (line: string) => void;
+  reject: (e: unknown) => void;
+};
+
+/** How long to wait for `bestmove` after `stop` before declaring the worker hung. */
+const STOP_GRACE_MS = 2000;
 
 export class UciEngine {
   name = "Stockfish";
   private waiters: Waiter[] = [];
   private listeners = new Set<(line: string) => void>();
-  private crashed: ((e: unknown) => void) | null = null;
   private multipv = 0;
   private dead = false;
 
@@ -126,10 +132,15 @@ export class UciEngine {
       const i = this.waiters.findIndex((w) => w.match(line));
       if (i >= 0) this.waiters.splice(i, 1)[0].resolve(line);
     });
-    port.onError((e) => {
-      this.dead = true;
-      this.crashed?.(e);
-    });
+    port.onError((e) => this.fail(new EngineCrashed(e)));
+  }
+
+  /** Mark dead and reject every pending wait (init, ready, search). */
+  private fail(err: EngineCrashed) {
+    this.dead = true;
+    const ws = this.waiters;
+    this.waiters = [];
+    for (const w of ws) w.reject(err);
   }
 
   private send(cmd: string) {
@@ -137,15 +148,17 @@ export class UciEngine {
   }
 
   private waitFor(match: (line: string) => boolean): Promise<string> {
-    return new Promise((resolve) => this.waiters.push({ match, resolve }));
+    if (this.dead) return Promise.reject(new EngineCrashed("dead"));
+    return new Promise((resolve, reject) => this.waiters.push({ match, resolve, reject }));
   }
 
   async init(opts: { hashMb?: number } = {}): Promise<void> {
     const idLine = this.waitFor((l) => l.startsWith("id name "));
     const ok = this.waitFor((l) => l === "uciok");
     this.send("uci");
-    this.name = (await idLine).slice("id name ".length).trim();
-    await ok;
+    const [id] = await Promise.all([idLine, ok]);
+    this.name = id.slice("id name ".length).trim();
+    this.send("setoption name Threads value 1");
     this.send(`setoption name Hash value ${opts.hashMb ?? 16}`);
     await this.ready();
   }
@@ -168,6 +181,7 @@ export class UciEngine {
   /** Analyse one position. Rejects with EngineCrashed if the worker dies. */
   async search(fen: string, limits: SearchLimits, signal?: AbortSignal): Promise<SearchResult> {
     if (this.dead) throw new EngineCrashed("dead");
+    if (signal?.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
     if (limits.multipv !== this.multipv) {
       this.send(`setoption name MultiPV value ${limits.multipv}`);
       this.multipv = limits.multipv;
@@ -188,7 +202,12 @@ export class UciEngine {
     };
     this.listeners.add(onLine);
     const done = this.waitFor((l) => l.startsWith("bestmove"));
-    const stop = () => this.send("stop");
+    let grace: ReturnType<typeof setTimeout> | undefined;
+    const stop = () => {
+      if (this.dead || grace) return;
+      this.send("stop");
+      grace = setTimeout(() => this.fail(new EngineCrashed("no bestmove after stop")), STOP_GRACE_MS);
+    };
     signal?.addEventListener("abort", stop, { once: true });
     const timer = limits.timeoutMs
       ? setTimeout(() => {
@@ -202,12 +221,10 @@ export class UciEngine {
       this.send(
         limits.movetimeMs ? `go movetime ${limits.movetimeMs}` : `go depth ${limits.depth ?? 16}`,
       );
-      const bestLine = await new Promise<string>((resolve, reject) => {
-        this.crashed = (e) => reject(new EngineCrashed(e));
-        done.then(resolve);
-      });
+      const bestLine = await done;
       if (signal?.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
-      // Keep only lines at the deepest depth reached by PV1 (ignore stale shallower PV2s).
+      // Last info per multipv. After a stop mid-iteration PV2 may be one depth shallower than PV1;
+      // that is fine for the PV2 gap heuristics (spec §7.3).
       const lines = [...best.values()]
         .sort((a, b) => a.multipv - b.multipv)
         .map((i) => toWhitePerspective(i, stm));
@@ -222,14 +239,14 @@ export class UciEngine {
       };
     } finally {
       clearTimeout(timer);
-      this.crashed = null;
+      clearTimeout(grace);
       this.listeners.delete(onLine);
       signal?.removeEventListener("abort", stop);
     }
   }
 
   terminate() {
-    this.dead = true;
+    if (!this.dead) this.fail(new EngineCrashed("terminated"));
     this.port.terminate();
   }
 }

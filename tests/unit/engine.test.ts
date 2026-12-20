@@ -180,3 +180,84 @@ describe("evals cache", () => {
     expect(reviewKey("g", "SF 19", { depth: 16, multipv: 2 }, 7)).toBe("g|SF 19|d16-m2|c7");
   });
 });
+
+describe("lifecycle (phase 2 review)", () => {
+  const game = parsePgn(fixture("pgn", "scholars-mate.pgn"));
+
+  test("crash during init → respawn, run completes", async () => {
+    const f = fakeEngineFactory({ crashOnInit: 1 });
+    const pool = new EnginePool({ size: 1, createPort: f.create });
+    const evals = await analyzeGame(pool, game, { depth: 5, multipv: 2 });
+    expect(evals).toHaveLength(8);
+    expect(f.stats.spawned).toBe(2);
+    pool.terminate();
+  });
+
+  test("init crash on every spawn → rejects, pool reusable", async () => {
+    const f = fakeEngineFactory({ crashOnInit: 99 });
+    const pool = new EnginePool({ size: 2, createPort: f.create, maxRetries: 1 });
+    await expect(analyzeGame(pool, game, { depth: 5, multipv: 2 })).rejects.toThrow(/crashed/i);
+    expect(pool.busy).toBe(false);
+    pool.terminate();
+  });
+
+  test("createPort throws → run rejects and pool is not stuck busy", async () => {
+    const f = fakeEngineFactory({ throwOnCreate: true });
+    const pool = new EnginePool({ size: 1, createPort: f.create });
+    await expect(analyzeGame(pool, game, { depth: 5, multipv: 2 })).rejects.toThrow(/no workers/);
+    expect(pool.busy).toBe(false);
+  });
+
+  test("terminate mid-search rejects pending search", async () => {
+    const f = fakeEngineFactory({ delayMs: 10_000 });
+    const e = new UciEngine(f.create());
+    await e.init();
+    const p = e.search("8/8/8/8/8/8/8/k6K w - - 0 1", { depth: 30, multipv: 1 });
+    e.terminate();
+    await expect(p).rejects.toThrow(/crashed/i);
+  });
+
+  test("hung worker after stop → rejected within grace", async () => {
+    const f = fakeEngineFactory({ delayMs: 60_000, ignoreStop: true });
+    const e = new UciEngine(f.create());
+    await e.init();
+    const ac = new AbortController();
+    const p = e.search("8/8/8/8/8/8/8/k6K w - - 0 1", { depth: 30, multipv: 1 }, ac.signal);
+    ac.abort();
+    const t0 = Date.now();
+    await expect(p).rejects.toBeTruthy();
+    expect(Date.now() - t0).toBeLessThan(3000);
+    expect(e.isDead).toBe(true);
+  });
+
+  test("already-aborted signal → no search sent", async () => {
+    const f = fakeEngineFactory();
+    const e = new UciEngine(f.create());
+    await e.init();
+    const ac = new AbortController();
+    ac.abort();
+    await expect(e.search("8/8/8/8/8/8/8/k6K w - - 0 1", { depth: 5, multipv: 1 }, ac.signal)).rejects.toBeTruthy();
+    expect(f.stats.searches).toBe(0);
+  });
+
+  test("warm during run does not disturb it", async () => {
+    const f = fakeEngineFactory({ delayMs: 5 });
+    const pool = new EnginePool({ size: 2, createPort: f.create });
+    const p = analyzeGame(pool, game, { depth: 5, multipv: 2 });
+    await pool.warm();
+    await expect(p).resolves.toHaveLength(8);
+    expect(f.stats.spawned).toBe(2);
+    pool.terminate();
+  });
+
+  test("degraded evals are not cached", async () => {
+    const database = new KibitzDb(`test-${Math.random()}`);
+    const f = fakeEngineFactory({ delayMs: 10_000 });
+    const pool = new EnginePool({ size: 2, createPort: f.create });
+    const r = await getOrAnalyzeEvals(database, pool, game, { depth: 30, multipv: 1 }, { timeoutMs: 10 });
+    expect(r.evals.some((e) => e.degraded)).toBe(true);
+    expect(await database.evals.count()).toBe(0);
+    pool.terminate();
+    database.close();
+  });
+});

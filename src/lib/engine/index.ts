@@ -2,9 +2,11 @@
 import { defaultPoolSize, EnginePool } from "./pool";
 import { workerPort } from "./uci";
 
-export const ENGINE_URL = "/engine/stockfish-19-lite-single.js";
-/** Pinned npm version (package.json). Part of the cache key alongside `id name`. */
-export const ENGINE_PACKAGE_VERSION = "19.0.2";
+import { ENGINE_PACKAGE_VERSION } from "./version";
+
+/** Versioned path so the immutable cache header is safe across engine bumps. */
+export const ENGINE_URL = `/engine/${ENGINE_PACKAGE_VERSION}/stockfish-19-lite-single.js`;
+export { ENGINE_PACKAGE_VERSION };
 
 let pool: EnginePool | null = null;
 

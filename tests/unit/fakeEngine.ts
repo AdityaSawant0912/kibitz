@@ -13,12 +13,19 @@ export function fakeEngineFactory(
     crashOnFen?: string;
     crashTimes?: number;
     score?: (fen: string) => number;
+    /** First N spawned engines crash during the `uci` handshake. */
+    crashOnInit?: number;
+    /** Ignore `stop` (simulates a hung worker). */
+    ignoreStop?: boolean;
+    throwOnCreate?: boolean;
   } = {},
 ) {
   const stats: FakeStats = { searches: 0, spawned: 0, alive: 0 };
   let crashes = 0;
   const create = (): EnginePort => {
+    if (opts.throwOnCreate) throw new Error("no workers");
     stats.spawned++;
+    const crashInit = stats.spawned <= (opts.crashOnInit ?? 0);
     stats.alive++;
     let lineCb: (l: string) => void = () => {};
     let errCb: (e: unknown) => void = () => {};
@@ -40,6 +47,10 @@ export function fakeEngineFactory(
       post(cmd) {
         if (dead) return;
         if (cmd === "uci") {
+          if (crashInit) {
+            queueMicrotask(() => errCb(new Error("init boom")));
+            return;
+          }
           emit("id name FakeFish 1");
           emit("uciok");
         } else if (cmd === "isready") emit("readyok");
@@ -55,7 +66,7 @@ export function fakeEngineFactory(
           }
           pending = setTimeout(finish, opts.delayMs ?? 0);
         } else if (cmd === "stop") {
-          if (pending) {
+          if (pending && !opts.ignoreStop) {
             clearTimeout(pending);
             pending = undefined;
             finish();
