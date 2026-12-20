@@ -2,17 +2,17 @@
 
 Reviewer: fresh subagent (caveman reviewer) · Diff: `git diff main...phase-3-classify` · Date: 2026-12-20
 
-| ID  | Sev | file:line                       | Caveman note                                                                 | Status | Fix SHA |
-| --- | --- | ------------------------------- | ---------------------------------------------------------------------------- | ------ | ------- |
-| 3-1 | P1  | `src/lib/analysis/review.ts:31` | review cached with null openings index → book labels missing forever.        | fixed (not cached without index) | (next) |
-| 3-2 | P1  | `src/lib/analysis/review.ts:10` | non-OK openings response cached as null for session.                         | fixed (throws → reset, retry) | (next) |
-| 3-3 | P2  | `src/lib/core/review.ts:196`    | 0 scored moves → accuracy 100, rating from it.                               | fixed (undefined) | (next) |
-| 3-4 | P2  | `src/lib/core/review.ts:200`    | ACPL 0 when nothing scored.                                                  | fixed (undefined) | (next) |
-| 3-5 | P2  | `src/lib/core/review.ts:202`    | rating gate counts excluded moves.                                           | fixed (kept moves) | (next) |
-| 3-6 | P2  | `src/lib/core/sacrifice.ts:66`  | no PV2 → any material-losing best move is a sacrifice.                       | fixed (no alternative → no sac) | (next) |
-| 3-7 | P2  | `src/lib/core/book.ts:25`       | book cap sets leftBookAtPly though game never left book.                     | fixed | (next) |
-| 3-8 | P3  | `src/lib/core/review.ts:236`    | first moves get fake 0 s time spent.                                         | fixed (undefined) | (next) |
-| 3-9 | P3  | `src/lib/core/review.ts:200`    | ACPL ignores engine-best noise clamp used by accuracy.                       | fixed (same clamp) | (next) |
+| ID  | Sev | file:line                       | Caveman note                                                          | Status                           | Fix SHA |
+| --- | --- | ------------------------------- | --------------------------------------------------------------------- | -------------------------------- | ------- |
+| 3-1 | P1  | `src/lib/analysis/review.ts:31` | review cached with null openings index → book labels missing forever. | fixed (not cached without index) | 999c4b1 |
+| 3-2 | P1  | `src/lib/analysis/review.ts:10` | non-OK openings response cached as null for session.                  | fixed (throws → reset, retry)    | 999c4b1 |
+| 3-3 | P2  | `src/lib/core/review.ts:196`    | 0 scored moves → accuracy 100, rating from it.                        | fixed (undefined)                | 999c4b1 |
+| 3-4 | P2  | `src/lib/core/review.ts:200`    | ACPL 0 when nothing scored.                                           | fixed (undefined)                | 999c4b1 |
+| 3-5 | P2  | `src/lib/core/review.ts:202`    | rating gate counts excluded moves.                                    | fixed (kept moves)               | 999c4b1 |
+| 3-6 | P2  | `src/lib/core/sacrifice.ts:66`  | no PV2 → any material-losing best move is a sacrifice.                | fixed (no alternative → no sac)  | 999c4b1 |
+| 3-7 | P2  | `src/lib/core/book.ts:25`       | book cap sets leftBookAtPly though game never left book.              | fixed                            | 999c4b1 |
+| 3-8 | P3  | `src/lib/core/review.ts:236`    | first moves get fake 0 s time spent.                                  | fixed (undefined)                | 999c4b1 |
+| 3-9 | P3  | `src/lib/core/review.ts:200`    | ACPL ignores engine-best noise clamp used by accuracy.                | fixed (same clamp)               | 999c4b1 |
 
 Totals: 0 P0, 2 P1, 4 P2, 2 P3 — all fixed, tests added for 3-1, 3-2, 3-3/4/5, 3-6, 3-7.
 
