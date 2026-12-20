@@ -18,4 +18,18 @@ screenshot paths in this repo.
 
 ## Final gate
 
-(filled in at tagging time)
+Run on `phase-8-release` before merging and tagging `v1.0.0` (2026-12-19):
+
+| Check                 | Result                                                                      |
+| --------------------- | --------------------------------------------------------------------------- |
+| `pnpm typecheck`      | clean                                                                       |
+| `pnpm lint`           | clean                                                                       |
+| `pnpm test`           | 187 passed (unit + extension)                                               |
+| `pnpm build`          | ok                                                                          |
+| `pnpm test:e2e`       | 40 passed (Chromium all flows + axe; Firefox/WebKit smoke, analyze, errors) |
+| `pnpm ext:check`      | bundle clean, content.js 5.6 KB, exact permissions                          |
+| `pnpm audit --prod`   | no known vulnerabilities                                                    |
+| `pnpm audit:licenses` | 72 packages, no unreviewed copyleft (`docs/licenses.md`)                    |
+| `pnpm format:check`   | clean                                                                       |
+| Lighthouse            | desktop 100 / a11y 100 on all pages (`docs/perf.md`)                        |
+| Production (Brave)    | games list + engine review working on kibitz.adityasawant.dev               |

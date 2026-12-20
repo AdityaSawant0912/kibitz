@@ -20,4 +20,10 @@ First pass: not ok (0 P0, **3 P1**, 5 P2, 3 P3). All fixed; re-review below.
 
 ## Re-review
 
-(pending)
+Same reviewer, `git diff 8abc54b..a84d2a4`: all 11 fixes verified, verdict **`ok.`** (0 P0, 0 P1).
+Residuals, both fixed:
+
+| ID   | Sev | Finding                                                       | Fix                                                                        |
+| ---- | --- | ------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| F-12 | P2  | new engine limits skipped already-saved settings on rehydrate | persist `merge` runs `sanitize` on stored values (`mergeStored`); test     |
+| F-13 | P3  | bundle check didn't catch an unreplaced name placeholder      | `%APP_NAME%` / `%EXTENSION_NAME%` in dist manifest/options fails the check |

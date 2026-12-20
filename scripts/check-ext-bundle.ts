@@ -53,7 +53,12 @@ const contentSize = readFileSync(`${DIST}/content.js`).length;
 if (contentSize > 20_000)
   problems.push(`content.js is ${contentSize} bytes (> 20 KB): what got bundled?`);
 
-// 4) Manifest: exact permissions and match patterns, nothing more.
+// 4) Product name injected at build (src/lib/core/app.ts): no placeholder may ship.
+for (const f of ["manifest.json", "options.html"])
+  if (/%(APP|EXTENSION)_NAME%/.test(readFileSync(`${DIST}/${f}`, "utf8")))
+    problems.push(`${f}: name placeholder not replaced`);
+
+// 5) Manifest: exact permissions and match patterns, nothing more.
 const m = JSON.parse(readFileSync(`${DIST}/manifest.json`, "utf8"));
 const expect = (what: string, got: unknown, want: unknown) => {
   if (!isDeepStrictEqual(got, want))

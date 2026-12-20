@@ -43,6 +43,12 @@ interface Store extends Settings {
   reset: () => void;
 }
 
+/** Rehydration: stored values pass the same limits as new ones (e.g. older, larger limits). */
+export const mergeStored = <T extends Settings>(stored: unknown, current: T): T => ({
+  ...current,
+  ...sanitize((stored ?? {}) as Partial<Settings>),
+});
+
 export const useSettings = create<Store>()(
   persist(
     (set) => ({
@@ -54,11 +60,18 @@ export const useSettings = create<Store>()(
       name: SETTINGS_KEY,
       version: 1, // eslint-disable-next-line @typescript-eslint/no-unused-vars
       partialize: ({ set: _s, reset: _r, ...rest }) => rest,
+      merge: (stored, current) => ({
+        ...current,
+        ...sanitize((stored ?? {}) as Partial<Settings>),
+      }),
     },
   ),
 );
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(v)));
+// Function declaration (hoisted): persist rehydrates synchronously inside create(), above.
+function clamp(v: number, lo: number, hi: number) {
+  return Math.min(hi, Math.max(lo, Math.round(v)));
+}
 
 /** Never let a bad value (old storage, devtools) reach the engine. */
 export function sanitize(p: Partial<Settings>): Partial<Settings> {
