@@ -133,7 +133,7 @@ export function ReviewView() {
 
   if (s.status === "error")
     return (
-      <main className="mx-auto max-w-xl flex-1 p-8">
+      <main id="main" className="mx-auto max-w-xl flex-1 p-8">
         <h1 ref={headingRef} tabIndex={-1} className="font-display mb-2 text-2xl font-bold">
           Couldn&apos;t open this game
         </h1>
@@ -160,7 +160,7 @@ export function ReviewView() {
 
   if (!game)
     return (
-      <main className="mx-auto w-full max-w-[1400px] flex-1 p-4 lg:p-6" aria-busy="true">
+      <main id="main" className="mx-auto w-full max-w-[1400px] flex-1 p-4 lg:p-6" aria-busy="true">
         <h1 ref={headingRef} tabIndex={-1} className="sr-only">
           Loading game…
         </h1>
@@ -218,7 +218,7 @@ export function ReviewView() {
     "grid size-9 place-items-center rounded-[var(--radius-sm)] border border-line bg-panel text-fg hover:bg-panel-2 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-[var(--focus)]";
 
   return (
-    <main className="mx-auto w-full max-w-[1400px] flex-1 p-3 sm:p-4 lg:p-6">
+    <main id="main" className="mx-auto w-full max-w-[1400px] flex-1 p-3 sm:p-4 lg:p-6">
       <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h1

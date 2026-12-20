@@ -123,3 +123,42 @@ test("cancel → resume, focus kept, error state", async ({ page }) => {
   await page.goto("/review/does-not-exist");
   await expect(page.getByRole("heading", { name: /Couldn.t open this game/ })).toBeVisible();
 });
+
+test("games: filters, table view, batch queue", async ({ page }) => {
+  test.setTimeout(300_000);
+  await mockApi(page);
+  await page.goto("/games/hikaru");
+  await expect(page.getByText("5 games shown").first()).toBeVisible();
+  await page.getByLabel("Time control").selectOption("rapid");
+  await expect(page.getByText("1 game shown").first()).toBeVisible();
+  await page.getByRole("radio", { name: "table" }).click();
+  await expect(page.getByRole("table")).toContainText("Jynxzii");
+
+  await page.getByRole("button", { name: "Analyze all shown (1)" }).click();
+  await expect(page.getByRole("link", { name: /Batch analysis:/ })).toBeVisible();
+  await expect(page.getByRole("table").getByText("✓ Reviewed")).toBeVisible({ timeout: 240_000 });
+  await expect(page.getByRole("link", { name: /Batch analysis:/ })).toHaveCount(0);
+
+  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" | ")}`)).toEqual(
+    [],
+  );
+});
+
+test("queue: pause survives reload, resume finishes", async ({ page }) => {
+  test.setTimeout(300_000);
+  await mockApi(page);
+  await page.goto("/games/hikaru");
+  await page.getByLabel("Time control").selectOption("bullet");
+  await page.getByRole("button", { name: /Analyze all shown \(1\)/ }).click();
+  await page.getByRole("button", { name: "Pause batch analysis" }).click();
+  await expect(page.getByRole("link", { name: /Batch analysis: Paused/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("link", { name: /Batch analysis: Paused · 1 left/ })).toBeVisible();
+  await page.getByRole("button", { name: "Resume batch analysis" }).click();
+  await expect(page.getByRole("link", { name: /Batch analysis:/ })).toHaveCount(0, {
+    timeout: 240_000,
+  });
+  await page.getByLabel("Time control").selectOption("bullet");
+  await expect(page.getByText("✓ Reviewed")).toBeVisible();
+});

@@ -1,47 +1,68 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { normalizeUsername } from "@/lib/chesscom/normalize";
 
-export function UsernameForm() {
+const LAST_USER = "kibitz.lastUser";
+
+export function UsernameForm({
+  autoFocus = false,
+  size = "md",
+}: {
+  autoFocus?: boolean;
+  size?: "md" | "lg";
+}) {
   const router = useRouter();
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    const last = localStorage.getItem(LAST_USER);
+    if (last) setValue(last); // eslint-disable-line react-hooks/set-state-in-effect -- restore once after mount
+  }, []);
+  const pad = size === "lg" ? "px-4 py-3 text-base" : "px-3 py-2";
   return (
     <form
-      className="flex flex-col gap-2"
+      className="flex w-full flex-col gap-2"
       onSubmit={(e) => {
         e.preventDefault();
         try {
-          router.push(`/games/${normalizeUsername(value)}`);
+          const u = normalizeUsername(value);
+          localStorage.setItem(LAST_USER, u);
+          router.push(`/games/${u}`);
         } catch (err) {
           setError((err as Error).message);
         }
       }}
     >
-      <label htmlFor="username" className="text-fg-dim text-sm">
+      <label htmlFor="username" className="text-sm text-fg-dim">
         chess.com username
       </label>
-      <div className="flex gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row">
         <input
           id="username"
           value={value}
+          autoFocus={autoFocus}
           onChange={(e) => {
             setValue(e.target.value);
             setError(null);
           }}
-          className="border-line bg-panel flex-1 rounded-md border px-3 py-2"
+          placeholder="e.g. hikaru"
+          className={`min-w-0 flex-1 rounded-[var(--radius-sm)] border border-line bg-panel placeholder:text-fg-faint ${pad}`}
           autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
           aria-invalid={!!error}
           aria-describedby={error ? "username-error" : undefined}
         />
-        <button className="bg-accent rounded-md px-4 py-2 font-semibold text-black">
+        <button
+          className={`rounded-[var(--radius-sm)] bg-accent font-semibold text-[var(--accent-fg)] hover:brightness-110 ${pad}`}
+        >
           Review my games
         </button>
       </div>
       {error && (
-        <p id="username-error" role="alert" className="text-sm text-red-400">
+        <p id="username-error" role="alert" className="text-sm text-[var(--danger)]">
           {error}
         </p>
       )}
