@@ -3,14 +3,15 @@
 import { Chess, type Square } from "chess.js";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Board } from "@/components/board/Board";
+import { Board, slidesFor, type Slide } from "@/components/board/Board";
 import { EnginePanel } from "@/components/analyze/EnginePanel";
-import { SquareOverlay } from "@/components/analyze/SquareOverlay";
+import { piecesOf, SquareOverlay } from "@/components/analyze/SquareOverlay";
 import { hashString, parseHeaders, parsePgn, splitPgn, validateFen } from "@/lib/core/pgn";
 import { START_FEN } from "@/lib/core/config";
 import type { Color } from "@/lib/core/types";
 import { db } from "@/lib/db";
 import { useSettings } from "@/lib/settings";
+import { playMoveSound, playSound } from "@/lib/sound";
 
 const FILES = "abcdefgh";
 const MAX_CHOICES = 200;
@@ -30,21 +31,6 @@ interface Line {
   startFen: string;
   moves: string[];
   headers: Record<string, string>;
-}
-
-function boardMap(fen: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  fen
-    .split(" ")[0]
-    .split("/")
-    .forEach((row, r) => {
-      let f = 0;
-      for (const ch of row) {
-        if (/\d/.test(ch)) f += Number(ch);
-        else out[`${FILES[f++]}${8 - r}`] = ch;
-      }
-    });
-  return out;
 }
 
 function fenFromMap(map: Record<string, string>, turn: Color): string {
@@ -83,6 +69,8 @@ export function Analyzer() {
   const [pos, setPos] = useState(0); // number of moves applied
   const [orientation, setOrientation] = useState<Color>("w");
   const [selected, setSelected] = useState<string>();
+  const [slides, setSlides] = useState<Slide[]>([]);
+  const [dragging, setDragging] = useState<string>();
   const [input, setInput] = useState("");
   const [error, setError] = useState<string>();
   const [choices, setChoices] = useState<string[] | null>(null);
@@ -106,7 +94,8 @@ export function Analyzer() {
     [selected, chess, setup],
   );
 
-  const play = (from: string, to: string) => {
+  /** `dropped`: the piece was dragged there, so it lands without sliding. */
+  const play = (from: string, to: string, dropped = false) => {
     const c = replay(line, pos);
     let mv;
     try {
@@ -118,6 +107,8 @@ export function Analyzer() {
     // Playing a new move from the middle of the line drops the old continuation.
     setLine({ ...line, moves: [...line.moves.slice(0, pos), mv.san] });
     setPos(pos + 1);
+    setSlides(dropped ? [] : slidesFor(mv.from + mv.to, mv.san));
+    playMoveSound(mv.san);
     return true;
   };
 
@@ -215,7 +206,16 @@ export function Analyzer() {
   const btn =
     "rounded-[var(--radius-sm)] border border-line px-3 py-1.5 text-sm hover:bg-panel-2 disabled:opacity-40";
   const go = (p: number) => {
-    setPos(Math.max(0, Math.min(line.moves.length, p)));
+    const next = Math.max(0, Math.min(line.moves.length, p));
+    // One step: slide and sound for the move stepped over (forward, or back over it).
+    const step = next === pos + 1 ? pos : next === pos - 1 ? next : -1;
+    const mv = step >= 0 ? replay(line, step + 1).history({ verbose: true })[step] : undefined;
+    setSlides(mv ? slidesFor(mv.from + mv.to, mv.san, next < pos) : []);
+    if (mv) {
+      if (next > pos) playMoveSound(mv.san);
+      else playSound("move");
+    }
+    setPos(next);
     setSelected(undefined);
   };
 
@@ -245,6 +245,8 @@ export function Analyzer() {
               orientation={orientation}
               coordinates={coordinates}
               lastMove={!setup && last ? { from: last.from, to: last.to } : undefined}
+              slides={setup ? [] : slides}
+              hide={dragging}
               label={
                 setup
                   ? "Position editor"
@@ -254,14 +256,20 @@ export function Analyzer() {
               }
             />
             <SquareOverlay
-              pieces={boardMap(fen)}
+              pieces={piecesOf(fen)}
               orientation={orientation}
               selected={selected}
               targets={targets as Set<string> | undefined}
               onSquare={onSquare}
+              canDrag={(sq) => !setup && chess.get(sq as Square)?.color === chess.turn()}
+              onDragStart={(sq) => {
+                setDragging(sq);
+                setSelected(sq); // show legal targets while dragging
+              }}
+              onDragEnd={() => setDragging(undefined)}
               onDrag={(from, to) => {
                 if (setup) return;
-                play(from, to);
+                play(from, to, true);
                 setSelected(undefined);
               }}
             />
@@ -315,7 +323,7 @@ export function Analyzer() {
                 <button
                   type="button"
                   className={btn}
-                  onClick={() => setSetup({ ...setup, map: boardMap(START_FEN) })}
+                  onClick={() => setSetup({ ...setup, map: piecesOf(START_FEN) })}
                 >
                   Start position
                 </button>
@@ -391,7 +399,7 @@ export function Analyzer() {
                 type="button"
                 className={btn}
                 onClick={() =>
-                  setSetup({ map: boardMap(chess.fen()), turn: chess.turn(), brush: "P" })
+                  setSetup({ map: piecesOf(chess.fen()), turn: chess.turn(), brush: "P" })
                 }
               >
                 Set up position

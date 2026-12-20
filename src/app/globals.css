@@ -38,3 +38,13 @@ body {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+
+/* Piece slides from its origin square (Board `slides`); 0 ms under reduced motion / motion off. */
+@keyframes piece-slide {
+  from {
+    transform: translate(var(--dx), var(--dy));
+  }
+}
+.piece-slide {
+  animation: piece-slide var(--dur) var(--ease-out);
+}

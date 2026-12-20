@@ -4,7 +4,11 @@ import { parseGameUrl } from "@/lib/core/pgn";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Board, type Arrow } from "@/components/board/Board";
+import { Chess, type Square } from "chess.js";
+import { Board, slidesFor, type Arrow, type Slide } from "@/components/board/Board";
+import { EnginePanel } from "@/components/analyze/EnginePanel";
+import { piecesOf, SquareOverlay } from "@/components/analyze/SquareOverlay";
+import { toPgn } from "@/lib/core/pgn";
 import { LABEL_META, LabelGlyph } from "@/components/labels/LabelGlyph";
 import { EvalBar } from "@/components/review/EvalBar";
 import { EvalGraph } from "@/components/review/EvalGraph";
@@ -16,7 +20,9 @@ import { TimeChart } from "@/components/review/TimeChart";
 import { evalText, fmtClock, moveNo, whiteWin } from "@/components/review/format";
 import { useReviewSession } from "@/lib/analysis/session";
 import { engineSettings, useSettings } from "@/lib/settings";
+import { playMoveSound, playSound } from "@/lib/sound";
 import type { Color, ParsedGame } from "@/lib/core/types";
+import { evalSettingsHash } from "@/lib/core/keys";
 
 type Tab = "summary" | "moves" | "moments" | "time";
 const TABS: { id: Tab; name: string }[] = [
@@ -45,6 +51,35 @@ function readHashPgn(): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** "d16-m2" → "depth 16 · 2 lines"; "t500-m2" → "0.5 s a move · 2 lines". */
+function settingsText(hash: string): string {
+  const m = hash.match(/^(?:d(\d+)|t(\d+))-m(\d)$/);
+  if (!m) return hash;
+  const search = m[1] ? `depth ${m[1]}` : `${Number(m[2]) / 1000} s a move`;
+  return `${search} · ${m[3]} lines`;
+}
+
+/** Your own line from game position `base`: SAN moves, `at` of them shown (0 = the base). */
+interface Variation {
+  base: number;
+  moves: string[];
+  at: number;
+}
+
+/** Verbose moves of a SAN line played from `fen` (stops at the first illegal one). */
+function playLine(fen: string, sans: string[]) {
+  const c = new Chess(fen);
+  const out = [];
+  for (const san of sans) {
+    try {
+      out.push(c.move(san));
+    } catch {
+      break;
+    }
+  }
+  return { chess: c, moves: out };
 }
 
 export function ReviewView() {
@@ -80,16 +115,72 @@ export function ReviewView() {
   const [showAlt, setShowAlt] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [tab, setTab] = useState<Tab>("summary");
+  const [slides, setSlides] = useState<Slide[]>([]);
+  /** Summary is the landing tab; the first step forward switches to Moves (once). */
+  const autoTab = useRef(false);
+  const [vari, setVari] = useState<Variation | null>(null);
+  const variRef = useRef<Variation | null>(null);
+  useEffect(() => {
+    variRef.current = vari;
+  }, [vari]);
+  const [selected, setSelected] = useState<string>();
+  const [dragging, setDragging] = useState<string>();
+  /** A piece drag happened: the board's swipe-to-step must ignore that pointer. */
+  const dragged = useRef(false);
+  const [copied, setCopied] = useState<"pgn" | "fen">();
 
   const userIsBlack = !!user && game?.black.name.toLowerCase() === user.toLowerCase();
   const orientation: Color = (flipped ?? userIsBlack) ? "b" : "w";
+  const plies = game?.plies;
   const go = useCallback(
     (p: number) => {
+      const cur = posRef.current;
       const next = Math.max(0, Math.min(n, p));
+      // One step: animate and play that move's sound. Jumps just redraw.
+      if (next === cur + 1 && plies?.[cur]) {
+        setSlides(slidesFor(plies[cur].uci, plies[cur].san));
+        playMoveSound(plies[cur].san);
+        if (!autoTab.current) {
+          autoTab.current = true;
+          setTab((t) => (t === "summary" ? "moves" : t));
+        }
+      } else if (next === cur - 1 && plies?.[next]) {
+        setSlides(slidesFor(plies[next].uci, plies[next].san, true));
+        playSound("move");
+      } else setSlides([]);
+      setVari(null); // any game navigation leaves your own line
+      setSelected(undefined);
       setPos(next);
       if (next >= n) setPlaying(false); // reaching the end disarms autoplay
     },
-    [n, setPos, setPlaying],
+    [n, plies, setPos, setPlaying, setSlides, setTab, setVari, setSelected],
+  );
+  const baseFen = useCallback(
+    (base: number) => (base > 0 ? plies![base - 1].fenAfter : game!.initialFen),
+    [plies, game],
+  );
+  /** Step inside your own line; stepping back from its first move returns to the game. */
+  const stepVar = useCallback(
+    (d: number) => {
+      const v = variRef.current;
+      if (!v) return;
+      const at = v.at + d;
+      if (at < 0) {
+        setVari(null);
+        setSlides([]);
+        return;
+      }
+      if (at > v.moves.length) return;
+      const mv = playLine(baseFen(v.base), v.moves).moves[d > 0 ? v.at : at];
+      if (mv) {
+        setSlides(slidesFor(mv.from + mv.to, mv.san, d < 0));
+        if (d > 0) playMoveSound(mv.san);
+        else playSound("move");
+      }
+      setSelected(undefined);
+      setVari({ ...v, at });
+    },
+    [baseFen, setVari, setSlides, setSelected],
   );
   const isPlaying = playing && pos < n;
 
@@ -116,8 +207,8 @@ export function ReviewView() {
         return;
       const moments = review?.keyMoments.map((k) => k.ply + 1) ?? [];
       const keys: Record<string, () => void> = {
-        ArrowLeft: () => go(posRef.current - 1),
-        ArrowRight: () => go(posRef.current + 1),
+        ArrowLeft: () => (variRef.current ? stepVar(-1) : go(posRef.current - 1)),
+        ArrowRight: () => (variRef.current ? stepVar(1) : go(posRef.current + 1)),
         Home: () => go(0),
         End: () => go(n),
         f: () => setFlipped(orientation === "w"),
@@ -140,7 +231,7 @@ export function ReviewView() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go, n, orientation, review]);
+  }, [go, stepVar, n, orientation, review]);
 
   // Swipe on the board (mobile)
   const swipe = useRef<number | null>(null);
@@ -203,12 +294,60 @@ export function ReviewView() {
   const posEval = s.evals[pos];
   const move = review?.moves[pos - 1];
   const ply = game.plies[pos - 1];
-  const fen = ply ? ply.fenAfter : game.initialFen;
+  const gameFen = ply ? ply.fenAfter : game.initialFen;
+  const line = vari ? playLine(baseFen(vari.base), vari.moves.slice(0, vari.at)) : null;
+  const lineLast = line?.moves.at(-1);
+  const fen = line ? line.chess.fen() : gameFen;
+  const live = line?.chess ?? new Chess(gameFen);
+  const targets = selected
+    ? new Set(live.moves({ square: selected as Square, verbose: true }).map((m) => m.to as string))
+    : undefined;
+  /** Your move on the board: follows the game (or your line) if it matches, else branches. */
+  const play = (from: string, to: string, dropped: boolean) => {
+    let mv;
+    try {
+      mv = new Chess(fen).move({ from, to, promotion: "q" });
+    } catch {
+      return; // illegal: ignore
+    }
+    setSelected(undefined);
+    if (!vari && game.plies[pos]?.san === mv.san) {
+      go(pos + 1);
+      if (dropped) setSlides([]);
+      return;
+    }
+    if (vari && vari.moves[vari.at] === mv.san) {
+      stepVar(1);
+      if (dropped) setSlides([]);
+      return;
+    }
+    const moves = vari ? [...vari.moves.slice(0, vari.at), mv.san] : [mv.san];
+    setVari({ base: vari?.base ?? pos, moves, at: moves.length });
+    setSlides(dropped ? [] : slidesFor(mv.from + mv.to, mv.san));
+    setPlaying(false);
+    playMoveSound(mv.san);
+  };
+  const onSquare = (sq: string) => {
+    const piece = live.get(sq as Square);
+    if (selected && selected !== sq && targets?.has(sq)) play(selected, sq, false);
+    else if (piece && piece.color === live.turn()) setSelected(sq === selected ? undefined : sq);
+    else setSelected(undefined);
+  };
+  const copy = async (what: "pgn" | "fen") => {
+    try {
+      await navigator.clipboard.writeText(what === "pgn" ? toPgn(game) : fen);
+      setCopied(what);
+      setTimeout(() => setCopied(undefined), 1500);
+    } catch {
+      // clipboard blocked (permissions / insecure context): nothing to do
+    }
+  };
   const bestLine = posEval?.lines[0];
   const altLine = posEval?.lines[1];
   const arrows: Arrow[] = [];
-  if (pos < n && bestLine?.pv[0]) arrows.push({ ...uciSquares(bestLine.pv[0])!, kind: "best" });
-  if (showAlt && pos < n && altLine?.pv[0])
+  if (!vari && pos < n && bestLine?.pv[0])
+    arrows.push({ ...uciSquares(bestLine.pv[0])!, kind: "best" });
+  if (!vari && showAlt && pos < n && altLine?.pv[0])
     arrows.push({ ...uciSquares(altLine.pv[0])!, kind: "alt" });
   const topColor: Color = orientation === "w" ? "b" : "w";
   const player = (c: Color) => (c === "w" ? game.white : game.black);
@@ -243,6 +382,8 @@ export function ReviewView() {
 
   const navBtn =
     "grid size-9 place-items-center rounded-[var(--radius-sm)] border border-line bg-panel text-fg hover:bg-panel-2 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-[var(--focus)]";
+  const textBtn =
+    "h-9 rounded-[var(--radius-sm)] border border-line bg-panel px-3 text-xs text-fg hover:bg-panel-2 focus-visible:outline-2 focus-visible:outline-[var(--focus)]";
 
   return (
     <main id="main" className="mx-auto w-full max-w-[1400px] flex-1 p-3 sm:p-4 lg:p-6">
@@ -301,6 +442,24 @@ export function ReviewView() {
               }}
             />
           )}
+          {s.status === "done" && s.otherSettings && (
+            <p className="flex flex-wrap items-center gap-2 text-xs text-fg-dim">
+              <span>
+                Reviewed at {settingsText(s.otherSettings)} (your setting:{" "}
+                {settingsText(evalSettingsHash(settings))}).
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  s.reanalyze();
+                  refocus();
+                }}
+                className="rounded-full border border-line bg-panel px-3 py-1 text-fg hover:bg-panel-2"
+              >
+                Re-analyse
+              </button>
+            </p>
+          )}
           {s.status === "cancelled" && (
             <button
               type="button"
@@ -325,23 +484,61 @@ export function ReviewView() {
           <div className="grid grid-cols-[22px_1fr] gap-1.5 sm:grid-cols-[26px_1fr] sm:gap-2">
             <EvalBar winPct={whiteWin(posEval)} text={text} orientation={orientation} />
             <div
-              className="overflow-hidden rounded-[var(--radius-sm)] shadow-[var(--shadow)]"
-              onPointerDown={(e) => (swipe.current = e.clientX)}
+              className="relative overflow-hidden rounded-[var(--radius-sm)] shadow-[var(--shadow)]"
+              onPointerDown={(e) => {
+                swipe.current = e.clientX;
+                dragged.current = false;
+              }}
               onPointerUp={(e) => {
-                if (swipe.current === null) return;
+                if (swipe.current === null || dragged.current) return;
                 const dx = e.clientX - swipe.current;
                 swipe.current = null;
-                if (Math.abs(dx) > 40) go(pos + (dx < 0 ? 1 : -1));
+                if (Math.abs(dx) > 40)
+                  if (vari) stepVar(dx < 0 ? 1 : -1);
+                  else go(pos + (dx < 0 ? 1 : -1));
               }}
             >
               <Board
                 fen={fen}
                 orientation={orientation}
                 coordinates={prefs.coordinates}
-                lastMove={uciSquares(ply?.uci)}
+                lastMove={
+                  line
+                    ? lineLast
+                      ? { from: lineLast.from, to: lineLast.to }
+                      : undefined
+                    : uciSquares(ply?.uci)
+                }
+                slides={slides}
+                hide={dragging}
                 arrows={arrows}
-                badge={move && ply ? { square: ply.uci.slice(2, 4), label: move.label } : undefined}
-                label={ply ? `Position after ${moveNo(ply.index)} ${ply.san}` : "Starting position"}
+                badge={
+                  !vari && move && ply
+                    ? { square: ply.uci.slice(2, 4), label: move.label }
+                    : undefined
+                }
+                label={
+                  lineLast
+                    ? `Your line: position after ${lineLast.san}`
+                    : ply
+                      ? `Position after ${moveNo(ply.index)} ${ply.san}`
+                      : "Starting position"
+                }
+              />
+              <SquareOverlay
+                pieces={piecesOf(fen)}
+                orientation={orientation}
+                selected={selected}
+                targets={targets}
+                onSquare={onSquare}
+                canDrag={(sq) => live.get(sq as Square)?.color === live.turn()}
+                onDragStart={(sq) => {
+                  dragged.current = true;
+                  setDragging(sq);
+                  setSelected(sq);
+                }}
+                onDragEnd={() => setDragging(undefined)}
+                onDrag={(from, to) => play(from, to, true)}
               />
             </div>
           </div>
@@ -360,8 +557,8 @@ export function ReviewView() {
             <button
               type="button"
               className={navBtn}
-              onClick={() => go(pos - 1)}
-              disabled={pos === 0}
+              onClick={() => (vari ? stepVar(-1) : go(pos - 1))}
+              disabled={!vari && pos === 0}
               aria-label="Previous move (←)"
             >
               ◀
@@ -378,8 +575,8 @@ export function ReviewView() {
             <button
               type="button"
               className={navBtn}
-              onClick={() => go(pos + 1)}
-              disabled={pos === n}
+              onClick={() => (vari ? stepVar(1) : go(pos + 1))}
+              disabled={vari ? vari.at === vari.moves.length : pos === n}
               aria-label="Next move (→)"
             >
               ▶▶
@@ -401,6 +598,12 @@ export function ReviewView() {
             >
               ⇅
             </button>
+            <button type="button" className={textBtn} onClick={() => copy("pgn")}>
+              {copied === "pgn" ? "Copied" : "Copy PGN"}
+            </button>
+            <button type="button" className={textBtn} onClick={() => copy("fen")}>
+              {copied === "fen" ? "Copied" : "Copy FEN"}
+            </button>
             <label className="ml-auto flex cursor-pointer items-center gap-2 text-xs text-fg-dim">
               <input
                 type="checkbox"
@@ -417,7 +620,41 @@ export function ReviewView() {
             aria-live="polite"
             aria-atomic="true"
           >
-            {move && ply ? (
+            {vari ? (
+              <>
+                <span className="shrink-0 text-xs font-semibold text-accent">Your line</span>
+                <span className="min-w-0 flex-1 truncate font-mono text-xs">
+                  {playLine(baseFen(vari.base), vari.moves).moves.map((m, i) => {
+                    const ply = vari.base + i;
+                    return (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => {
+                          setSlides([]);
+                          setVari({ ...vari, at: i + 1 });
+                        }}
+                        aria-current={i + 1 === vari.at ? "true" : undefined}
+                        className={`mr-1 rounded px-0.5 ${i + 1 === vari.at ? "bg-panel-2 text-fg" : "text-fg-dim hover:text-fg"}`}
+                      >
+                        {ply % 2 === 0 || i === 0 ? `${moveNo(ply)} ` : ""}
+                        {m.san}
+                      </button>
+                    );
+                  })}
+                </span>
+                <button
+                  type="button"
+                  className={`${textBtn} shrink-0`}
+                  onClick={() => {
+                    setVari(null);
+                    setSlides([]);
+                  }}
+                >
+                  Back to game
+                </button>
+              </>
+            ) : move && ply ? (
               <>
                 <LabelGlyph label={move.label} size={22} />
                 <span className="font-mono tabular-nums">
@@ -445,69 +682,89 @@ export function ReviewView() {
           </div>
         </section>
 
-        <section
-          aria-label="Review"
-          className="flex min-w-0 flex-col rounded-[var(--radius-lg)] border border-line bg-panel"
-        >
-          <div role="tablist" aria-label="Review panels" className="flex border-b border-line px-2">
-            {TABS.map((t, i) => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                id={`tab-${t.id}`}
-                aria-selected={tab === t.id}
-                aria-controls={`panel-${t.id}`}
-                tabIndex={tab === t.id ? 0 : -1}
-                onClick={() => setTab(t.id)}
-                onKeyDown={(e) => {
-                  const idx: Record<string, number> = {
-                    ArrowRight: (i + 1) % TABS.length,
-                    ArrowLeft: (i + TABS.length - 1) % TABS.length,
-                    Home: 0,
-                    End: TABS.length - 1,
-                  };
-                  if (!(e.key in idx)) return;
-                  e.preventDefault();
-                  e.stopPropagation();
-                  const next = TABS[idx[e.key]];
-                  setTab(next.id);
-                  document.getElementById(`tab-${next.id}`)?.focus();
-                }}
-                className={`-mb-px border-b-2 px-3 py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-[var(--focus)] ${tab === t.id ? "border-[var(--accent)] text-fg" : "border-transparent text-fg-dim hover:text-fg"}`}
-              >
-                {t.name}
-              </button>
-            ))}
-          </div>
-          {TABS.map((t) => (
+        <div className="flex min-w-0 flex-col gap-4">
+          <EnginePanel fen={fen} orientation={orientation} />
+          <section
+            aria-label="Review"
+            className="flex min-w-0 flex-1 flex-col rounded-[var(--radius-lg)] border border-line bg-panel"
+          >
             <div
-              key={t.id}
-              role="tabpanel"
-              id={`panel-${t.id}`}
-              aria-labelledby={`tab-${t.id}`}
-              hidden={tab !== t.id}
-              className="min-h-0 flex-1 overflow-y-auto p-4 min-[1100px]:max-h-[calc(var(--board-w)+6rem)]"
+              role="tablist"
+              aria-label="Review panels"
+              className="flex border-b border-line px-2"
             >
-              {tab !== t.id ? null : t.id === "summary" ? (
-                <Summary review={review} game={game} />
-              ) : t.id === "moves" ? (
-                <MoveList plies={game.plies} moves={review?.moves} current={pos} onSelect={go} />
-              ) : !review ? (
-                <p className="text-sm text-fg-dim">Available when analysis finishes.</p>
-              ) : t.id === "moments" ? (
-                <KeyMoments
-                  moments={review.keyMoments}
-                  moves={review.moves}
-                  current={pos}
-                  onSelect={go}
-                />
-              ) : (
-                <TimeChart moves={review.moves} onSelect={go} />
-              )}
+              {TABS.map((t, i) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  id={`tab-${t.id}`}
+                  aria-selected={tab === t.id}
+                  aria-controls={`panel-${t.id}`}
+                  tabIndex={tab === t.id ? 0 : -1}
+                  onClick={() => setTab(t.id)}
+                  onKeyDown={(e) => {
+                    const idx: Record<string, number> = {
+                      ArrowRight: (i + 1) % TABS.length,
+                      ArrowLeft: (i + TABS.length - 1) % TABS.length,
+                      Home: 0,
+                      End: TABS.length - 1,
+                    };
+                    if (!(e.key in idx)) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const next = TABS[idx[e.key]];
+                    setTab(next.id);
+                    document.getElementById(`tab-${next.id}`)?.focus();
+                  }}
+                  className={`-mb-px border-b-2 px-3 py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-[var(--focus)] ${tab === t.id ? "border-[var(--accent)] text-fg" : "border-transparent text-fg-dim hover:text-fg"}`}
+                >
+                  {t.name}
+                </button>
+              ))}
             </div>
-          ))}
-        </section>
+            {TABS.map((t) => (
+              <div
+                key={t.id}
+                role="tabpanel"
+                id={`panel-${t.id}`}
+                aria-labelledby={`tab-${t.id}`}
+                hidden={tab !== t.id}
+                className="min-h-0 flex-1 overflow-y-auto p-4 min-[1100px]:max-h-[calc(var(--board-w)+6rem)]"
+              >
+                {tab !== t.id ? null : t.id === "summary" ? (
+                  <Summary
+                    review={review}
+                    game={game}
+                    graph={
+                      <EvalGraph
+                        compact
+                        winPcts={winPcts}
+                        moves={review?.moves}
+                        phases={review?.phaseBoundaries}
+                        current={pos}
+                        onSelect={go}
+                      />
+                    }
+                  />
+                ) : t.id === "moves" ? (
+                  <MoveList plies={game.plies} moves={review?.moves} current={pos} onSelect={go} />
+                ) : !review ? (
+                  <p className="text-sm text-fg-dim">Available when analysis finishes.</p>
+                ) : t.id === "moments" ? (
+                  <KeyMoments
+                    moments={review.keyMoments}
+                    moves={review.moves}
+                    current={pos}
+                    onSelect={go}
+                  />
+                ) : (
+                  <TimeChart moves={review.moves} onSelect={go} />
+                )}
+              </div>
+            ))}
+          </section>
+        </div>
       </div>
 
       <section aria-label="Evaluation graph" className="mt-4">
@@ -520,7 +777,8 @@ export function ReviewView() {
         />
       </section>
       <p className="mt-3 text-xs text-fg-faint">
-        Keys: ← → step · Home/End · F flip · Space play · J/K next/previous key moment
+        Play a move on the board to try your own line. Keys: ← → step · Home/End · F flip · Space
+        play · J/K next/previous key moment
       </p>
     </main>
   );

@@ -15,7 +15,10 @@ export function EvalGraph({
   phases,
   current,
   onSelect,
+  compact = false,
 }: {
+  /** Small version (Summary tab): shorter, no phase captions, smaller markers. */
+  compact?: boolean;
   winPcts: (number | undefined)[];
   moves?: MoveReview[];
   phases?: GameReview["phaseBoundaries"];
@@ -44,7 +47,7 @@ export function EvalGraph({
   };
 
   return (
-    <div className="relative h-28 w-full select-none sm:h-32">
+    <div className={`relative w-full select-none ${compact ? "h-16" : "h-28 sm:h-32"}`}>
       <div
         className="absolute inset-0 cursor-crosshair overflow-hidden rounded-[var(--radius)] border border-line bg-[var(--eval-black)]"
         onPointerDown={pick}
@@ -95,7 +98,7 @@ export function EvalGraph({
             className="pointer-events-none absolute top-1 font-mono text-[10px] tracking-wide text-[var(--fg-dim)] uppercase"
             style={{ left: `calc(${(b.from / n) * 100}% + 6px)` }}
           >
-            {b.to - b.from > n * 0.2 ? b.ph : ""}
+            {!compact && b.to - b.from > n * 0.2 ? b.ph : ""}
           </span>
         ))}
       </div>
@@ -104,16 +107,29 @@ export function EvalGraph({
         .map((m) => {
           const pos = m.ply + 1;
           const w = winPcts[pos] ?? 50;
+          const at = {
+            left: `${(pos / n) * 100}%`,
+            top: `${Math.min(90, Math.max(10, 100 - w))}%`,
+          };
+          // Compact copy: decorative markers (the full graph below has the buttons).
+          if (compact)
+            return (
+              <span
+                key={m.ply}
+                aria-hidden
+                className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
+                style={at}
+              >
+                <LabelGlyph label={m.label} size={12} />
+              </span>
+            );
           return (
             <button
               key={m.ply}
               type="button"
               onClick={() => onSelect(pos)}
               className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
-              style={{
-                left: `${(pos / n) * 100}%`,
-                top: `${Math.min(90, Math.max(10, 100 - w))}%`,
-              }}
+              style={at}
               aria-label={`${moveNo(m.ply)} ${m.san}: ${LABEL_META[m.label].name}`}
               title={`${moveNo(m.ply)} ${m.san} — ${LABEL_META[m.label].name}`}
             >

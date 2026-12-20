@@ -1,5 +1,6 @@
-// Move-label glyphs (spec §8.7). Drawn for Kibitz: each label has its own *shape* as well as
-// colour, so labels never rely on colour alone. 20×20 viewBox.
+// Move-label glyphs (spec §8.7). Drawn for Kibitz. Every glyph is a circle (sits cleanly on the
+// board badge and graph markers); each label has its own inner mark as well as colour, so labels
+// never rely on colour alone. 20×20 viewBox.
 import type { Label } from "@/lib/core/types";
 
 export const LABEL_META: Record<Label, { name: string; symbol: string }> = {
@@ -22,22 +23,19 @@ const INK = "var(--label-glyph)";
 function Shape({ label }: { label: Label }) {
   const fill = `var(--label-${label})`;
   switch (label) {
-    case "brilliant": // 8-point burst with two sparks
+    case "brilliant": // circle with "!!"
       return (
         <>
-          <path
-            fill={fill}
-            d="M10 .6l2.2 3.1 3.7-1.1.4 3.8 3.5 1.6-1.8 3.4 1.8 3.4-3.5 1.6-.4 3.8-3.7-1.1L10 19.4l-2.2-3.1-3.7 1.1-.4-3.8L.2 12l1.8-3.4L.2 5.2l3.5-1.6.4-3.8 3.7 1.1z"
-          />
+          <circle fill={fill} cx="10" cy="10" r="9.4" />
           <path fill={INK} d="M7.6 5.5h1.9l-.3 6H7.9zM10.5 5.5h1.9l-.3 6h-1.3z" />
           <circle fill={INK} cx="8.55" cy="13.6" r="1.05" />
           <circle fill={INK} cx="11.45" cy="13.6" r="1.05" />
         </>
       );
-    case "great": // hexagon with one bold "!"
+    case "great": // circle with one bold "!"
       return (
         <>
-          <path fill={fill} d="M10 .8l8 4.6v9.2l-8 4.6-8-4.6V5.4z" />
+          <circle fill={fill} cx="10" cy="10" r="9.4" />
           <path fill={INK} d="M8.9 5h2.2l-.35 7h-1.5z" />
           <circle fill={INK} cx="10" cy="14.4" r="1.25" />
         </>
@@ -80,10 +78,10 @@ function Shape({ label }: { label: Label }) {
           />
         </>
       );
-    case "book": // rounded square with open book
+    case "book": // circle with open book
       return (
         <>
-          <rect fill={fill} x=".8" y=".8" width="18.4" height="18.4" rx="4.5" />
+          <circle fill={fill} cx="10" cy="10" r="9.4" />
           <path
             fill="none"
             stroke={INK}
@@ -109,10 +107,10 @@ function Shape({ label }: { label: Label }) {
           <circle fill={INK} cx="13.65" cy="14.6" r="1.1" />
         </>
       );
-    case "mistake": // rounded square "?"
+    case "mistake": // circle "?"
       return (
         <>
-          <rect fill={fill} x=".8" y=".8" width="18.4" height="18.4" rx="4.5" />
+          <circle fill={fill} cx="10" cy="10" r="9.4" />
           <path
             fill="none"
             stroke={INK}
@@ -132,10 +130,10 @@ function Shape({ label }: { label: Label }) {
           <path stroke={INK} strokeWidth="1.8" strokeLinecap="round" d="M4.6 15.4L15.4 4.6" />
         </>
       );
-    case "blunder": // octagon "??"
+    case "blunder": // circle "??"
       return (
         <>
-          <path fill={fill} d="M6.2.8h7.6l5.4 5.4v7.6l-5.4 5.4H6.2L.8 13.8V6.2z" />
+          <circle fill={fill} cx="10" cy="10" r="9.4" />
           <path
             fill="none"
             stroke={INK}
@@ -147,10 +145,10 @@ function Shape({ label }: { label: Label }) {
           <circle fill={INK} cx="13.9" cy="14.6" r="1.1" />
         </>
       );
-    case "forced": // square with arrow in
+    case "forced": // circle with arrow
       return (
         <>
-          <rect fill={fill} x=".8" y=".8" width="18.4" height="18.4" rx="3" />
+          <circle fill={fill} cx="10" cy="10" r="9.4" />
           <path
             fill="none"
             stroke={INK}

@@ -284,10 +284,44 @@ describe("lifecycle (phase 2 review)", () => {
       { timeoutMs: 10 },
     );
     expect(r.evals.some((e) => e.degraded)).toBe(true);
-    expect(await database.evals.count()).toBe(0);
+    // No complete row (only a resumable partial with the good positions, if any).
+    const keys = (await database.evals.toCollection().primaryKeys()) as string[];
+    expect(keys.filter((k) => !k.endsWith("|partial"))).toEqual([]);
     pool.terminate();
     database.close();
   });
+});
+
+test("interrupted run resumes from the saved partial instead of starting over", async () => {
+  const database = new KibitzDb(`test-${Math.random()}`);
+  const f = fakeEngineFactory({ delayMs: 20 });
+  const pool = new EnginePool({ size: 1, createPort: f.create });
+  const g = parsePgn(fixture("pgn", "chesscom-2-chess-bullet.pgn"));
+  const ac = new AbortController();
+  let seen = 0;
+  await expect(
+    getOrAnalyzeEvals(
+      database,
+      pool,
+      g,
+      { depth: 5, multipv: 2 },
+      {
+        signal: ac.signal,
+        onProgress: () => ++seen === 6 && ac.abort(),
+      },
+    ),
+  ).rejects.toBeTruthy();
+  const before = f.stats.searches;
+  const r = await getOrAnalyzeEvals(database, pool, g, { depth: 5, multipv: 2 });
+  expect(r.evals).toHaveLength(g.plies.length + 1);
+  // The second run skipped what the first one finished.
+  expect(f.stats.searches - before).toBeLessThan(
+    gamePositions(g).filter((p) => !p.terminal).length,
+  );
+  const keys = (await database.evals.toCollection().primaryKeys()) as string[];
+  expect(keys.some((k) => k.endsWith("|partial"))).toBe(false); // dropped once complete
+  pool.terminate();
+  database.close();
 });
 
 describe("re-review (phase 2)", () => {

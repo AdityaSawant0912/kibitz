@@ -385,6 +385,10 @@ export function SettingsForm() {
             onChange={(animations) => set({ animations })}
           />
         </div>
+        <div className={row}>
+          <span>Move sounds</span>
+          <Toggle label="Move sounds" checked={s.sounds} onChange={(sounds) => set({ sounds })} />
+        </div>
       </section>
 
       <section className={card} aria-labelledby="h-data">

@@ -1,9 +1,26 @@
 "use client";
-// Accessible input layer over the SVG board: one button per square (keyboard + click + drag).
-import { useRef } from "react";
+// Accessible input layer over the SVG board: one button per square (keyboard + click), plus
+// drag and drop: the piece follows the pointer while the board hides it on its origin square.
+import { useRef, useState } from "react";
 import type { Color } from "@/lib/core/types";
 
 const FILES = "abcdefgh";
+
+/** square → FEN piece char, for a FEN's board. */
+export function piecesOf(fen: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  fen
+    .split(" ")[0]
+    .split("/")
+    .forEach((row, r) => {
+      let f = 0;
+      for (const ch of row) {
+        if (/\d/.test(ch)) f += Number(ch);
+        else out[`${FILES[f++]}${8 - r}`] = ch;
+      }
+    });
+  return out;
+}
 const NAMES: Record<string, string> = {
   p: "pawn",
   n: "knight",
@@ -20,6 +37,9 @@ export function SquareOverlay({
   targets,
   onSquare,
   onDrag,
+  canDrag,
+  onDragStart,
+  onDragEnd,
 }: {
   /** square → FEN piece char */
   pieces: Record<string, string>;
@@ -30,6 +50,11 @@ export function SquareOverlay({
   onSquare: (sq: string) => void;
   /** Pointer went down on `from` and up on a different square `to` (mouse or touch). */
   onDrag?: (from: string, to: string) => void;
+  /** Squares whose piece can be picked up and dragged. */
+  canDrag?: (sq: string) => boolean;
+  /** A drag really started (pointer moved): hide the piece on `sq`, show targets. */
+  onDragStart?: (sq: string) => void;
+  onDragEnd?: () => void;
 }) {
   const squares: string[] = [];
   for (let row = 0; row < 8; row++)
@@ -38,10 +63,19 @@ export function SquareOverlay({
       const r = orientation === "w" ? 7 - row : row;
       squares.push(`${FILES[f]}${r + 1}`);
     }
-  const drag = useRef<{ from: string | null; suppressClick: boolean }>({
-    from: null,
-    suppressClick: false,
-  });
+  const drag = useRef<{
+    from: string | null;
+    suppressClick: boolean;
+    start: { x: number; y: number } | null;
+    active: boolean;
+  }>({ from: null, suppressClick: false, start: null, active: false });
+  /** Floating piece under the pointer (container-relative px). */
+  const [ghost, setGhost] = useState<{ code: string; x: number; y: number } | null>(null);
+  const endDrag = () => {
+    if (drag.current.active) onDragEnd?.();
+    drag.current = { ...drag.current, from: null, start: null, active: false };
+    setGhost(null);
+  };
   // Square under the pointer from coordinates (touch keeps targeting the origin, so don't trust e.target).
   const at = (e: React.PointerEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -53,20 +87,43 @@ export function SquareOverlay({
     <div
       className="absolute inset-0 grid touch-none grid-cols-8 grid-rows-8"
       onPointerDown={(e) => {
-        drag.current.from = at(e);
+        const from = at(e);
+        drag.current.from = from;
         drag.current.suppressClick = false; // a mouse drag fires no button click, so clear any stale flag here
+        drag.current.active = false;
+        drag.current.start = from && canDrag?.(from) ? { x: e.clientX, y: e.clientY } : null;
       }}
+      onPointerMove={(e) => {
+        const { from, start } = drag.current;
+        if (!from || !start) return;
+        if (!drag.current.active) {
+          if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 4) return;
+          drag.current.active = true;
+          // Capture only now: capturing on pointerdown would retarget plain clicks away from
+          // the square buttons.
+          e.currentTarget.setPointerCapture(e.pointerId);
+          onDragStart?.(from);
+        }
+        const r = e.currentTarget.getBoundingClientRect();
+        const p = pieces[from];
+        setGhost({
+          code: (p === p.toUpperCase() ? "w" : "b") + p.toUpperCase(),
+          x: e.clientX - r.left,
+          y: e.clientY - r.top,
+        });
+      }}
+      onPointerCancel={endDrag}
       onKeyDown={() => {
         drag.current.suppressClick = false; // keyboard activation is never part of a drag
       }}
       onPointerUp={(e) => {
         const to = at(e);
-        const { from } = drag.current;
+        const { from, active } = drag.current;
         if (from && to && to !== from && onDrag) {
           drag.current.suppressClick = true;
           onDrag(from, to);
-        }
-        drag.current.from = null;
+        } else if (active) drag.current.suppressClick = true; // dropped back: not a click
+        endDrag();
       }}
       role="group"
       aria-label="Board squares"
@@ -101,6 +158,17 @@ export function SquareOverlay({
           </button>
         );
       })}
+      {ghost && (
+        // eslint-disable-next-line @next/next/no-img-element -- tiny local SVG, follows the pointer
+        <img
+          src={`/pieces/cburnett/${ghost.code}.svg`}
+          alt=""
+          aria-hidden
+          draggable={false}
+          className="pointer-events-none absolute z-20 w-[12.5%] -translate-x-1/2 -translate-y-1/2 drop-shadow-lg"
+          style={{ left: ghost.x, top: ghost.y }}
+        />
+      )}
     </div>
   );
 }

@@ -13,6 +13,28 @@ export interface Arrow {
 const FILES = "abcdefgh";
 const sqIndex = (s: string) => FILES.indexOf(s[0]) + 8 * (Number(s[1]) - 1);
 
+export interface Slide {
+  from: string;
+  to: string;
+}
+
+/**
+ * Slides for one move (UCI `e1g1` + its SAN): the piece, plus the rook when castling.
+ * `reverse` = stepping back over that move (pieces return to their origin squares).
+ */
+export function slidesFor(uci: string | undefined, san = "", reverse = false): Slide[] {
+  if (!uci) return [];
+  const from = uci.slice(0, 2);
+  const to = uci.slice(2, 4);
+  const out: Slide[] = [{ from, to }];
+  const rank = from[1];
+  if (san.startsWith("O-O"))
+    out.push(
+      to[0] === "g" ? { from: `h${rank}`, to: `f${rank}` } : { from: `a${rank}`, to: `d${rank}` },
+    );
+  return reverse ? out.map((s) => ({ from: s.to, to: s.from })) : out;
+}
+
 export function Board({
   fen,
   orientation = "w",
@@ -21,6 +43,8 @@ export function Board({
   badge,
   coordinates = true,
   label,
+  slides = [],
+  hide,
 }: {
   fen: string;
   orientation?: Color;
@@ -30,6 +54,10 @@ export function Board({
   coordinates?: boolean;
   /** Accessible description of the position (e.g. "After 12. Nf3, best move"). */
   label?: string;
+  /** Pieces now on `to` animate in from `from` (one move's worth; restarts when `fen` changes). */
+  slides?: Slide[];
+  /** Square whose piece is not drawn (it is being dragged). */
+  hide?: string;
 }) {
   const flip = orientation === "b";
   const xy = (i: number) => {
@@ -118,17 +146,26 @@ export function Board({
           );
         })}
       {sq.map((p, i) => {
-        if (!p) return null;
+        if (!p || (hide && i === sqIndex(hide))) return null;
         const { x, y } = xy(i);
         const code = (p === p.toUpperCase() ? "w" : "b") + p.toUpperCase();
+        const slide = slides.find((s) => sqIndex(s.to) === i);
+        const o = slide && xy(sqIndex(slide.from));
         return (
           <image
-            key={`p${i}`}
+            // New key per position so the slide animation restarts on every step.
+            key={slide ? `p${i}-${fen}` : `p${i}`}
             href={`/pieces/cburnett/${code}.svg`}
             x={x}
             y={y}
             width="100"
             height="100"
+            className={o ? "piece-slide" : undefined}
+            style={
+              o
+                ? ({ "--dx": `${o.x - x}px`, "--dy": `${o.y - y}px` } as React.CSSProperties)
+                : undefined
+            }
           />
         );
       })}
