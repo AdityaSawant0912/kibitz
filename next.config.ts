@@ -1,10 +1,14 @@
 import type { NextConfig } from "next";
 
-// Strict CSP (spec §8.9). 'wasm-unsafe-eval' for Stockfish; workers are same-origin files.
-// Report-only until Phase 8 hardening flips it to enforced.
+// Enforced CSP (spec §8.9). 'wasm-unsafe-eval' for Stockfish; workers are same-origin files.
+// 'unsafe-inline' scripts: Next's inline RSC bootstrap needs it on prerendered (PPR /
+// cacheComponents) pages, and nonces require fully dynamic rendering (see
+// node_modules/next/dist/docs/app/guides/content-security-policy.md). Everything else is
+// locked to 'self'; no third-party origins except the chess.com API and its avatar CDN.
 const csp = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+  // Dev only: React's dev build uses eval for error overlays and stack reconstruction.
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://images.chesscomfiles.com",
   "font-src 'self'",
@@ -41,10 +45,13 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         headers: [
-          { key: "Content-Security-Policy-Report-Only", value: csp },
+          { key: "Content-Security-Policy", value: csp },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
         ],
       },
     ];
