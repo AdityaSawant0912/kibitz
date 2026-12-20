@@ -58,7 +58,7 @@ analytics.
       names go into the review URL opened in a new tab (the move list fallback goes in the URL
       fragment, which browsers never send to servers).
 - [ ] Privacy policy URL: `https://kibitz.adityasawant.dev/privacy`.
-- [ ] Screenshots: game-over prompt and the opened review (1280×800).
+- [ ] Screenshots: `extension/store/*.jpg` (1280×800 JPEG). Regenerate with `node scripts/store-screenshots.ts` while `pnpm start` runs.
 - [ ] Not affiliated with chess.com — stated in the description.
 
 ## Not in v1
