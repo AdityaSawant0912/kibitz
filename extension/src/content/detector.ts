@@ -1,0 +1,107 @@
+// Game-over detector (spec §9.2, §10.3). Tiny and engine-free: it only watches for the end of
+// the game. It never reads the board and never computes anything about the position.
+import { q, qa } from "./selectors";
+
+export const RESULT_RE = /^(1-0|0-1|½-½|1\/2-1\/2)$/;
+export const CLOCK_IDLE_MS = 3000;
+
+/** Game id from a chess.com game URL, or null if this isn't a single-game page. */
+export function gameIdFromUrl(href: string): { id: string; kind: "live" | "daily" } | null {
+  let u: URL;
+  try {
+    u = new URL(href);
+  } catch {
+    return null;
+  }
+  if (u.hostname !== "www.chess.com") return null;
+  const m = u.pathname.match(/^\/game\/(live|daily)\/(\d{1,20})\/?$/);
+  return m ? { id: m[2], kind: m[1] as "live" | "daily" } : null;
+}
+
+export interface Signals {
+  modal: boolean;
+  result: string | null;
+  clocksIdle: boolean;
+}
+
+/** Read the two DOM signals (the clock signal needs time, see ClockWatch). */
+export function readSignals(root: ParentNode): Omit<Signals, "clocksIdle"> {
+  const r = q(root, "resultRow")?.textContent?.trim() ?? "";
+  return { modal: !!q(root, "gameOverModal"), result: RESULT_RE.test(r) ? r : null };
+}
+
+/** ≥ 2 independent signals required. */
+export function isConfirmed(s: Signals): boolean {
+  return Number(s.modal) + Number(!!s.result) + Number(s.clocksIdle) >= 2;
+}
+
+/** Tracks whether clock text has stopped changing for CLOCK_IDLE_MS. */
+export class ClockWatch {
+  private last = "";
+  private since = 0;
+  constructor(private now: () => number = Date.now) {}
+  sample(root: ParentNode): boolean {
+    const text = qa(root, "clock")
+      .map((c) => c.textContent?.trim() ?? "")
+      .join("|");
+    const t = this.now();
+    if (text !== this.last) {
+      this.last = text;
+      this.since = t;
+      return false;
+    }
+    return text !== "" && t - this.since >= CLOCK_IDLE_MS;
+  }
+}
+
+export interface DetectorOptions {
+  root?: Document;
+  onGameOver: (info: { id: string; kind: "live" | "daily"; result: string | null }) => void;
+  now?: () => number;
+  /** Polling interval for the clock signal and SPA URL changes. */
+  intervalMs?: number;
+}
+
+/**
+ * Watches the current page. Fires `onGameOver` once per game id when confirmed; follows SPA
+ * navigation (new game id → fresh state). Returns a cleanup function.
+ */
+export function startDetector({
+  root = document,
+  onGameOver,
+  now,
+  intervalMs = 1000,
+}: DetectorOptions) {
+  let game = gameIdFromUrl(location.href);
+  let clocks = new ClockWatch(now);
+  let fired = new Set<string>();
+  let pending: ReturnType<typeof setTimeout> | undefined;
+
+  const check = () => {
+    const g = gameIdFromUrl(location.href);
+    if (g?.id !== game?.id) {
+      game = g;
+      clocks = new ClockWatch(now);
+    }
+    if (!game || fired.has(game.id)) return;
+    const s: Signals = { ...readSignals(root), clocksIdle: clocks.sample(root) };
+    if (isConfirmed(s)) {
+      fired.add(game.id);
+      onGameOver({ ...game, result: s.result });
+    }
+  };
+  // Debounced reaction to DOM changes, plus a slow tick for clocks and SPA navigation.
+  const observer = new MutationObserver(() => {
+    clearTimeout(pending);
+    pending = setTimeout(check, 250);
+  });
+  observer.observe(root.body, { childList: true, subtree: true });
+  const timer = setInterval(check, intervalMs);
+  check();
+  return () => {
+    observer.disconnect();
+    clearInterval(timer);
+    clearTimeout(pending);
+    fired = new Set();
+  };
+}

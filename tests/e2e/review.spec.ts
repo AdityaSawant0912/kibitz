@@ -162,3 +162,29 @@ test("queue: pause survives reload, resume finishes", async ({ page }) => {
   await page.getByLabel("Time control").selectOption("bullet");
   await expect(page.getByText("✓ Reviewed")).toBeVisible();
 });
+
+test("opened by the extension: waits for the archive to publish the game", async ({ page }) => {
+  test.setTimeout(240_000);
+  let monthCalls = 0;
+  await page.route("https://api.chess.com/**", (route) => {
+    const url = route.request().url();
+    const lagging = url.endsWith("/games/2026/11") && ++monthCalls === 1; // first look: not there yet
+    const body = url.endsWith("/archives")
+      ? archives
+      : url.endsWith("/games/2026/11") && !lagging
+        ? month
+        : '{"games":[]}';
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body,
+      headers: { "access-control-allow-origin": "*" },
+    });
+  });
+  await page.goto(`/review/${gameId}?src=ext&u=hikaru`);
+  await expect(page.getByText(/Waiting for chess.com to publish this game/)).toBeVisible();
+  await expect(page.getByRole("img", { name: /accuracy: \d/ })).toHaveCount(2, {
+    timeout: 200_000,
+  });
+  expect(monthCalls).toBeGreaterThan(1);
+});

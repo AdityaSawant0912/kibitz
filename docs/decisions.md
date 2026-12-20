@@ -49,3 +49,8 @@ One line each: decision — why.
 - Stats: means are unweighted per game (each game counts once, matching how chess.com reports averages); rates (blunders, misses, mistakes by phase/clock) use scored moves only (book and forced excluded). Date filters are local calendar days, inclusive.
 - Stats header uses initials, not the chess.com avatar: avoids widening `img-src` to a third-party CDN and an extra request per visit (spec §8.5 allows the fallback).
 - Label distribution is one bar per label (glyph + name), filtered by time class, instead of stacked bars by time class: 11 categorical colours can't be told apart in a stack.
+- Extension v1 = detector + "open review" only (spec E4). No engine anywhere in the extension, so the fair-play guarantee is structural; the overlay/badges (E5/E6/E8, priority S) are in the backlog.
+- Extension permissions are narrower than spec §10.2: `storage` + `https://www.chess.com/*`. No `api.chess.com` (the web app fetches the archive), no `offscreen`, no `tabs`.
+- Extension builds with Vite library mode (one IIFE per entry) via `extension/build.ts`, not WXT/crxjs: no new framework for three small entry points.
+- Player sides come from the page title ("Chess: White vs Black - id"), falling back to which clock is black; `.cc-user-username-white/black` are text-colour classes, not sides (found on the real page).
+- When opened by the extension, the review page retries the public archive (2 s → 30 s, ~2 min, bypassing caches for the current and previous month), then falls back to the move list the extension put in the URL fragment.

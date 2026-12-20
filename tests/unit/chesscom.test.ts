@@ -255,3 +255,26 @@ describe("review regressions (phase 1)", () => {
     });
   });
 });
+
+test("findGame fresh: re-fetches last month (rollover) instead of serving a cached miss", async () => {
+  const game = month.games.find((g: { rules: string }) => g.rules === "chess")!;
+  const id = String(game.url.split("/").pop());
+  let monthCalls = 0;
+  const f = (async (url: string | URL | Request) => {
+    const u = String(url);
+    const body = u.endsWith("/archives")
+      ? { archives: ["https://api.chess.com/pub/player/someone/games/2026/11"] }
+      : { games: ++monthCalls > 1 ? [game] : [] }; // first look: not published yet
+    return new Response(JSON.stringify(body), { status: 200 });
+  }) as typeof fetch;
+  // Just after midnight on Dec 1: the game ended in November.
+  const c = createClient({
+    fetch: f,
+    cache: memoryCache(),
+    now: () => new Date("2026-12-01T00:05:00Z"),
+  });
+  expect(await c.findGame("someone", id)).toBeNull();
+  expect(await c.findGame("someone", id)).toBeNull(); // cached miss
+  expect(monthCalls).toBe(1);
+  expect((await c.findGame("someone", id, { fresh: true }))?.id).toBe(id);
+});

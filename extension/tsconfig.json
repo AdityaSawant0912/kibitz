@@ -1,0 +1,11 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "types": [],
+    "noEmit": true,
+    "plugins": []
+  },
+  "include": ["src/**/*.ts", "build.ts", "../tests/ext/**/*.ts"],
+  "exclude": []
+}

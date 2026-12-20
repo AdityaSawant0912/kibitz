@@ -34,6 +34,17 @@ function clockAt(game: ParsedGame, pos: number, color: Color): number | undefine
 const uciSquares = (uci?: string) =>
   uci ? { from: uci.slice(0, 2), to: uci.slice(2, 4) } : undefined;
 
+/** PGN the extension put in the URL fragment (never sent to a server). */
+function readHashPgn(): string | undefined {
+  const m = location.hash.match(/^#pgn=([\s\S]+)$/);
+  if (!m) return undefined;
+  try {
+    return decodeURIComponent(m[1]).slice(0, 64 * 1024);
+  } catch {
+    return undefined;
+  }
+}
+
 export function ReviewView() {
   const { gameId } = useParams<{ gameId: string }>();
   const search = useSearchParams();
@@ -48,7 +59,15 @@ export function ReviewView() {
   const focus = useCallback(() => posRef.current, []);
   const prefs = useSettings();
   const settings = engineSettings(prefs);
-  const s = useReviewSession(gameId, { user, endTime, focus, settings });
+  const fromExtension = search.get("src") === "ext";
+  const s = useReviewSession(gameId, {
+    user,
+    endTime,
+    focus,
+    settings,
+    fromExtension,
+    fallbackPgn: readHashPgn,
+  });
   const headingRef = useRef<HTMLHeadingElement>(null);
   /** Controls that unmount on activation hand focus to the page heading. */
   const refocus = () => setTimeout(() => headingRef.current?.focus(), 0);
@@ -164,6 +183,12 @@ export function ReviewView() {
         <h1 ref={headingRef} tabIndex={-1} className="sr-only">
           Loading game…
         </h1>
+        {s.waiting && (
+          <p role="status" className="mb-4 text-sm text-fg-dim">
+            Waiting for chess.com to publish this game (it can take a minute after the game ends)…
+            attempt {s.waiting}
+          </p>
+        )}
         <div className="mb-4 h-10 w-80 max-w-full animate-pulse rounded bg-panel" />
         <div className="grid gap-4 min-[1100px]:grid-cols-[minmax(0,1fr)_380px]">
           <div className="aspect-square w-full max-w-[min(80vh,720px)] animate-pulse rounded bg-panel" />
