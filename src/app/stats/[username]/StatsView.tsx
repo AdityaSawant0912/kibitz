@@ -22,16 +22,19 @@ import {
 } from "@/lib/stats";
 
 const MIN_GAMES = 5;
+const OPENINGS_SHOWN = 15;
 const WINDOW = 10;
 const LABEL_ORDER = Object.keys(LABEL_META) as Label[];
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const f1 = (v?: number) => (v === undefined ? "—" : v.toFixed(1));
 const fmtDate = (t: number) =>
-  new Date(t * 1000).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  !t
+    ? "date unknown" // PGN imports without a Date header
+    : new Date(t * 1000).toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      });
 const select =
   "rounded-[var(--radius-sm)] border border-line bg-panel px-2 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-[var(--focus)]";
 
@@ -77,6 +80,12 @@ export function StatsView() {
     rated: false,
   });
 
+  const [reloadTick, setReloadTick] = useState(0);
+  useEffect(() => {
+    const on = () => document.visibilityState === "visible" && setReloadTick((t) => t + 1);
+    document.addEventListener("visibilitychange", on);
+    return () => document.removeEventListener("visibilitychange", on);
+  }, []);
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -102,7 +111,7 @@ export function StatsView() {
     return () => {
       alive = false;
     };
-  }, [username]);
+  }, [username, reloadTick]);
 
   const games = useMemo(() => (all ? filterGames(all, f) : []), [all, f]);
   const d = useMemo(() => {
@@ -112,7 +121,7 @@ export function StatsView() {
       trend: trend(games, WINDOW),
       labels: LABEL_ORDER.filter((l) => labels.has(l)).map((l) => labels.get(l)!),
       phases: phaseWeakness(games),
-      openings: openings(games).slice(0, 15),
+      openings: openings(games),
       clock: clockBuckets(games),
       bw: bestWorst(games),
     };
@@ -252,6 +261,12 @@ export function StatsView() {
         </label>
         <p role="status" className="ml-auto text-sm text-fg-dim">
           {games.length} of {all.length} games
+          {f.rated && all.some((g) => g.rated === undefined) && (
+            <span className="block text-xs text-fg-faint">
+              {all.filter((g) => g.rated === undefined).length} imported games have no rated info
+              and are hidden
+            </span>
+          )}
         </p>
       </div>
 
@@ -265,7 +280,7 @@ export function StatsView() {
             <Stat
               label="Average accuracy"
               value={f1(s.accuracy)}
-              sub={`Score ${Math.round(s.score * 100)}% over ${s.games} games`}
+              sub={`Over ${games.filter((g) => g.accuracy !== undefined).length} games · score ${Math.round(s.score * 100)}%`}
             />
             <Stat label="Blunders per game" value={s.blundersPerGame.toFixed(2)} />
             <Stat label="Misses per 100 moves" value={s.missRate.toFixed(1)} />
@@ -280,8 +295,19 @@ export function StatsView() {
             title="Accuracy over time"
             note={`Each dot is one game; the line is the average of the last ${WINDOW}.`}
             table={[
-              ["Date", "Accuracy", `${WINDOW}-game avg`],
-              ...d.trend.map((p) => [fmtDate(p.t), p.accuracy.toFixed(1), p.rolling.toFixed(1)]),
+              ["Date", "Accuracy", `${WINDOW}-game avg`, "Review"],
+              ...d.trend.map((p) => [
+                fmtDate(p.t),
+                p.accuracy.toFixed(1),
+                p.rolling.toFixed(1),
+                <Link
+                  key={p.id}
+                  href={`/review/${encodeURIComponent(p.id)}`}
+                  className="underline underline-offset-2"
+                >
+                  Open<span className="sr-only"> review of game on {fmtDate(p.t)}</span>
+                </Link>,
+              ]),
             ]}
           >
             {d.trend.length ? (
@@ -382,6 +408,11 @@ export function StatsView() {
 
           <section className="rounded-[var(--radius-lg)] border border-line bg-panel p-4">
             <h2 className="font-display mb-2 font-semibold">Openings</h2>
+            {d.openings.length > OPENINGS_SHOWN && (
+              <p className="-mt-1 mb-2 text-xs text-fg-dim">
+                Top {OPENINGS_SHOWN} of {d.openings.length} by games played.
+              </p>
+            )}
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-fg-dim">
@@ -393,7 +424,7 @@ export function StatsView() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
-                  {d.openings.map((o) => (
+                  {d.openings.slice(0, OPENINGS_SHOWN).map((o) => (
                     <tr key={o.name}>
                       <td className="max-w-80 truncate py-1.5 pr-3">{o.name}</td>
                       <td className="py-1.5 pr-3 text-right font-mono tabular-nums">{o.games}</td>

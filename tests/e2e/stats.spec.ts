@@ -102,10 +102,16 @@ test("stats: empty state, seeded charts, filters, a11y", async ({ page }) => {
   // Spot-check reconciliation: unweighted mean of seeded per-game accuracy.
   const avg = page.getByText("Average accuracy").locator("..");
   await expect(avg).toContainText("72.5");
-  await expect(avg).toContainText("Score 83%");
+  await expect(avg).toContainText("Over 6 games · score 83%");
   await expect(page.getByText("Best game", { exact: true }).locator("..")).toContainText("85.0");
   await expect(page.getByRole("img", { name: /Accuracy over 6 games/ })).toBeVisible();
   await expect(page.getByRole("cell", { name: "Italian Game" })).toBeVisible();
+  // Keyboard path to a game: the trend table view has links.
+  await page.getByText("Show as table").first().click();
+  await expect(page.getByRole("link", { name: /Open review of game on/ }).first()).toHaveAttribute(
+    "href",
+    /\/review\/seed-/,
+  );
 
   await page.getByLabel("Time control").selectOption("rapid");
   await expect(page.getByText("2 of 6 games")).toBeVisible();

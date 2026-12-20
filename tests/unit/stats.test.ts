@@ -252,3 +252,27 @@ describe("aggregations", () => {
     expect(performance.now() - t).toBeLessThan(200);
   });
 });
+
+describe("edge cases", () => {
+  test("dominant settings win over newer reviews at other settings", () => {
+    const mk = (id: string, hash: string, acc: number, createdAt: number) => {
+      const r = row({ id, acc: [acc, 0], createdAt });
+      r.review.settingsHash = hash;
+      return r;
+    };
+    const gs = collect(
+      [mk("a", "std", 70, 1), mk("b", "std", 60, 1), mk("a", "deep", 99, 9)],
+      "me",
+    );
+    expect(gs.find((g) => g.id === "a")?.accuracy).toBe(70);
+  });
+  test("single game and all-undefined accuracy are safe", () => {
+    const one = collect([row({ acc: [88, 0] })], "me");
+    expect(trend(one)).toHaveLength(1);
+    expect(bestWorst(one)).toEqual({ best: one, worst: [] });
+    const none = collect([row({ acc: [undefined, 0] }), row({ acc: [undefined, 0] })], "me");
+    expect(summarize(none)).toMatchObject({ games: 2, accuracy: undefined, best: undefined });
+    expect(trend(none)).toEqual([]);
+    expect(bestWorst(none)).toEqual({ best: [], worst: [] });
+  });
+});

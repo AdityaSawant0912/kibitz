@@ -19,7 +19,7 @@ export function ChartCard({
   title: string;
   note?: string;
   /** Same data as rows: [header, ...rows]. */
-  table: (string | number)[][];
+  table: ReactNode[][];
   children: ReactNode;
 }) {
   const [head, ...rows] = table;
@@ -35,8 +35,8 @@ export function ChartCard({
         <table className="mt-2 w-full text-left text-xs">
           <thead className="text-fg-dim">
             <tr>
-              {head.map((h) => (
-                <th key={String(h)} className="py-1 pr-3 font-medium">
+              {head.map((h, i) => (
+                <th key={i} className="py-1 pr-3 font-medium">
                   {h}
                 </th>
               ))}
@@ -76,7 +76,7 @@ export function BarList({
 }) {
   const top = max ?? Math.max(1e-9, ...rows.map((r) => r.value ?? 0));
   return (
-    <ul className="flex flex-col gap-2" aria-hidden="true">
+    <ul className="flex flex-col gap-2">
       {rows.map((r) => (
         <li
           key={r.key}
@@ -84,7 +84,7 @@ export function BarList({
           title={`${r.key}: ${r.text}${r.sub ? ` (${r.sub})` : ""}`}
         >
           <span className="flex min-w-0 items-center gap-1.5 truncate text-fg-dim">{r.label}</span>
-          <span className="h-3 rounded-r-[4px] bg-panel-2">
+          <span className="h-3 rounded-r-[4px] bg-panel-2" aria-hidden="true">
             {r.value !== undefined && (
               <span
                 className="block h-full rounded-r-[4px]"
@@ -95,7 +95,11 @@ export function BarList({
               />
             )}
           </span>
-          <span className="text-right font-mono text-xs tabular-nums">{r.text}</span>
+          <span className="text-right font-mono text-xs tabular-nums">
+            <span className="sr-only">: </span>
+            {r.text}
+            {r.sub && <span className="sr-only"> ({r.sub})</span>}
+          </span>
         </li>
       ))}
     </ul>
@@ -132,7 +136,13 @@ export function TrendChart({
   const line = points
     .map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.rolling).toFixed(1)}`)
     .join("");
-  const h = hover !== null ? points[hover] : null;
+  const indexAt = (e: React.PointerEvent<SVGSVGElement> | React.MouseEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const px = ((e.clientX - r.left) / r.width) * W;
+    const i = Math.round(((px - pad.l) / (W - pad.l - pad.r)) * (points.length - 1));
+    return Math.max(0, Math.min(points.length - 1, i));
+  };
+  const h = hover !== null && hover < points.length ? points[hover] : null;
 
   return (
     <div className="relative" ref={box}>
@@ -141,16 +151,11 @@ export function TrendChart({
         role="img"
         aria-label={`Accuracy over ${points.length} games; latest ${window}-game average ${points.at(-1)?.rolling.toFixed(1)}`}
         className="w-full cursor-pointer"
-        onClick={() =>
-          hover !== null && router.push(`/review/${encodeURIComponent(points[hover].id)}`)
-        }
+        // Index from the event itself: taps fire no pointermove, and points may have changed.
+        // Keyboard users open games from the table view, which has links.
+        onClick={(e) => router.push(`/review/${encodeURIComponent(points[indexAt(e)].id)}`)}
         onPointerLeave={() => setHover(null)}
-        onPointerMove={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          const px = ((e.clientX - r.left) / r.width) * W;
-          const i = Math.round(((px - pad.l) / (W - pad.l - pad.r)) * (points.length - 1));
-          setHover(Math.max(0, Math.min(points.length - 1, i)));
-        }}
+        onPointerMove={(e) => setHover(indexAt(e))}
       >
         {ticks.map((t) => (
           <g key={t}>
