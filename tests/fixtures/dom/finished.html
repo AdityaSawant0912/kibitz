@@ -1,0 +1,21 @@
+<div class="board-layout-main">
+  <div class="player-component player-top"><div class="cc-user-username-component cc-user-username-white">BlackPlayer</div></div>
+  <wc-chess-board class="board"></wc-chess-board>
+  <div class="player-component player-bottom"><div class="cc-user-username-component cc-user-username-white">WhitePlayer</div></div>
+  <div class="clock-component clock-top clock-black"><span class="clock-time-monospace">1:37</span></div>
+  <div class="clock-component clock-bottom clock-white"><span class="clock-time-monospace">1:46</span></div>
+  <div class="game-over-modal-shell-container">
+    <div class="game-over-modal-header-header"><div class="game-over-modal-title-component"><span>Black Won</span></div></div>
+  </div>
+  <wc-simple-move-list class="move-list">
+    <div class="main-line-row move-list-row">
+      <div data-node="0-0" class="node white-move main-line-ply"><span class="node-highlight-content">e4 </span></div>
+      <div data-node="0-1" class="node black-move main-line-ply"><span class="node-highlight-content">e5 </span></div>
+    </div>
+    <div class="main-line-row move-list-row">
+      <div data-node="0-2" class="node white-move main-line-ply"><span class="node-highlight-content"><span class="icon-font-chess" data-figurine="Q"></span> h5 </span></div>
+      <div data-node="0-3" class="node black-move main-line-ply"><span class="node-highlight-content"><span class="icon-font-chess" data-figurine="N"></span> c6 </span></div>
+    </div>
+    <div class="main-line-row move-list-row result-row"><span class="game-result">0-1</span></div>
+  </wc-simple-move-list>
+</div>

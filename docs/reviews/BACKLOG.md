@@ -11,3 +11,4 @@ Deferred P2/P3 findings, with reason.
 | 4-29 | P3  | `tests/e2e/review.spec.ts`     | no e2e for navigating to another game mid-analysis                        | Covered by the superseded flag in session.ts; e2e needs two mocked games. Revisit in Phase 8 hardening. |
 | 5-x  | P3  | `src/app/analyze/Analyzer.tsx` | Analyze tab: variations tree (spec S-priority) and under-promotion picker | Deferred; line is linear (new move truncates).                                                          |
 | 5-y  | P3  | `src/app/settings`             | Threshold override panel (advanced)                                       | Needs configurable classifier CONFIG plus cache keying by thresholds.                                   |
+| 7-x  | P3  | `extension/`                   | In-page overlay (E5/E8) and move-list badges (E6)                         | Need an offscreen engine and DOM injection; out of v1 scope.                                            |

@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Kibitz for chess.com · Options</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      body {
+        margin: 0;
+        background: #0a0e15;
+        color: #e8ecf4;
+        font:
+          15px/1.5 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 560px;
+        margin: 40px auto;
+        padding: 0 20px;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0 0 4px;
+      }
+      .note {
+        border: 1px solid #2a3142;
+        background: #11151f;
+        border-radius: 12px;
+        padding: 12px 14px;
+        color: #c3cad8;
+      }
+      label {
+        display: block;
+        margin-top: 18px;
+        font-weight: 600;
+      }
+      .hint {
+        color: #a3adc2;
+        font-weight: 400;
+        font-size: 13px;
+      }
+      input[type="text"],
+      input[type="url"] {
+        box-sizing: border-box;
+        width: 100%;
+        margin-top: 6px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        border: 1px solid #2a3142;
+        background: #11151f;
+        color: inherit;
+        font: inherit;
+      }
+      fieldset {
+        border: 0;
+        padding: 0;
+        margin: 18px 0 0;
+      }
+      legend {
+        font-weight: 600;
+      }
+      fieldset label {
+        font-weight: 400;
+        margin-top: 6px;
+      }
+      button {
+        font: inherit;
+        border-radius: 8px;
+        padding: 8px 14px;
+        cursor: pointer;
+        border: 1px solid #2a3142;
+        background: #11151f;
+        color: inherit;
+      }
+      button.primary {
+        background: #c2f54a;
+        color: #0a0e15;
+        border-color: #c2f54a;
+        font-weight: 600;
+      }
+      :focus-visible {
+        outline: 2px solid #c2f54a;
+        outline-offset: 2px;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        margin-top: 24px;
+        flex-wrap: wrap;
+      }
+      ul {
+        padding-left: 20px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Kibitz for chess.com</h1>
+      <p class="hint">Opens a review of your game in your browser after it ends.</p>
+      <div class="note" role="note">
+        <strong>Don't use engine assistance during live games.</strong>
+        <ul>
+          <li>
+            This extension contains no chess engine. Reviews run in the web app, in a new tab.
+          </li>
+          <li>During a game it only watches for the game to end. It never reads the board.</li>
+          <li>
+            It acts only after two independent signals agree the game is over (result shown, clocks
+            stopped).
+          </li>
+        </ul>
+      </div>
+      <form id="f">
+        <label for="username"
+          >chess.com username
+          <span class="hint">(optional, used to find your games first)</span></label
+        >
+        <input
+          id="username"
+          type="text"
+          autocomplete="off"
+          maxlength="32"
+          pattern="[A-Za-z0-9_\-]*"
+        />
+        <fieldset>
+          <legend>When a game ends</legend>
+          <label
+            ><input type="radio" name="mode" value="toast" /> Ask first (small prompt in the
+            corner)</label
+          >
+          <label><input type="radio" name="mode" value="auto" /> Open the review right away</label>
+        </fieldset>
+        <p class="hint">Reviews open on <code id="appUrl"></code>.</p>
+        <div class="row">
+          <button class="primary" type="submit">Save</button>
+          <button id="clear" type="button">Clear extension data</button>
+        </div>
+        <p id="status" role="status" class="hint"></p>
+      </form>
+    </main>
+    <script src="options.js"></script>
+  </body>
+</html>

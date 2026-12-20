@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Kibitz for chess.com",
+  "short_name": "Kibitz",
+  "version": "0.0.0",
+  "description": "Opens a free, in-browser review of your chess.com game when it ends. Does nothing during live games.",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "permissions": ["storage"],
+  "host_permissions": ["https://www.chess.com/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://www.chess.com/game/live/*", "https://www.chess.com/game/daily/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "action": { "default_title": "Kibitz for chess.com" },
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'self'" }
+}

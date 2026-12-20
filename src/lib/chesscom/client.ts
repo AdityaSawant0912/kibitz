@@ -60,8 +60,14 @@ export function createClient(opts: ClientOptions = {}) {
   const now = opts.now ?? (() => new Date());
   const maxRetries = opts.maxRetries ?? 4;
 
-  async function getJson<T>(url: string, ttlMs: number, signal?: AbortSignal): Promise<T> {
-    const hit = await cache.get(url);
+  /** `fresh` skips both caches (ours and the browser's) — for data that may have just changed. */
+  async function getJson<T>(
+    url: string,
+    ttlMs: number,
+    signal?: AbortSignal,
+    fresh = false,
+  ): Promise<T> {
+    const hit = fresh ? undefined : await cache.get(url);
     if (hit !== undefined) return hit as T;
     for (let attempt = 0; ; attempt++) {
       let res: Response;
@@ -70,6 +76,7 @@ export function createClient(opts: ClientOptions = {}) {
         res = await f(url, {
           signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
           headers: { Accept: "application/json" },
+          ...(fresh ? { cache: "no-cache" as const } : {}),
         });
       } catch (e) {
         if (signal?.aborted) throw e;
@@ -113,18 +120,31 @@ export function createClient(opts: ClientOptions = {}) {
     }
   }
 
+  /** Current or previous month: a game that just ended can still appear in either. */
+  function isRecentMonth(archiveUrl: string): boolean {
+    const d = now();
+    const prev = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1));
+    const tag = `${prev.getUTCFullYear()}/${String(prev.getUTCMonth() + 1).padStart(2, "0")}`;
+    return isCurrentMonth(archiveUrl) || archiveUrl.endsWith(tag);
+  }
+
   function isCurrentMonth(archiveUrl: string): boolean {
     const d = now();
     const tag = `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
     return archiveUrl.endsWith(tag);
   }
 
-  async function listArchives(username: string, signal?: AbortSignal): Promise<string[]> {
+  async function listArchives(
+    username: string,
+    signal?: AbortSignal,
+    fresh = false,
+  ): Promise<string[]> {
     const u = normalizeUsername(username);
     const data = await getJson<{ archives?: string[] }>(
       `${API}/${u}/games/archives`,
       CURRENT_MONTH_TTL,
       signal,
+      fresh,
     );
     const list = Array.isArray(data.archives)
       ? data.archives.filter((a) => typeof a === "string")
@@ -132,14 +152,24 @@ export function createClient(opts: ClientOptions = {}) {
     return list.reverse(); // newest first
   }
 
-  async function getMonth(archiveUrl: string, signal?: AbortSignal): Promise<GameSummary[]> {
+  async function getMonth(
+    archiveUrl: string,
+    signal?: AbortSignal,
+    fresh = false,
+  ): Promise<GameSummary[]> {
     if (
       !/^https:\/\/api\.chess\.com\/pub\/player\/[a-z0-9_-]+\/games\/\d{4}\/\d{2}$/.test(archiveUrl)
     ) {
       throw new ChesscomError("Unexpected archive URL.", "http");
     }
     const ttl = isCurrentMonth(archiveUrl) ? CURRENT_MONTH_TTL : PAST_MONTH_TTL;
-    const data = await getJson<{ games?: RawGame[] }>(archiveUrl, ttl, signal);
+    // Older months never change, so only recent ones are ever re-fetched fresh.
+    const data = await getJson<{ games?: RawGame[] }>(
+      archiveUrl,
+      ttl,
+      signal,
+      fresh && isRecentMonth(archiveUrl),
+    );
     return (Array.isArray(data.games) ? data.games : [])
       .map((g) => {
         try {
@@ -175,10 +205,18 @@ export function createClient(opts: ClientOptions = {}) {
   async function findGame(
     username: string,
     gameId: string,
-    { endTime, maxMonths = 3 }: { endTime?: number; maxMonths?: number } = {},
+    {
+      endTime,
+      maxMonths = 3,
+      fresh = false,
+    }: {
+      endTime?: number;
+      maxMonths?: number;
+      /** bypass caches (a game that just ended) */ fresh?: boolean;
+    } = {},
     signal?: AbortSignal,
   ): Promise<GameSummary | null> {
-    const archives = await listArchives(username, signal);
+    const archives = await listArchives(username, signal, fresh);
     let ordered = archives;
     if (endTime) {
       const d = new Date(endTime * 1000);
@@ -187,7 +225,7 @@ export function createClient(opts: ClientOptions = {}) {
       if (hint >= 0) ordered = [archives[hint], ...archives.filter((_, j) => j !== hint)];
     }
     for (const url of ordered.slice(0, maxMonths)) {
-      const hit = (await getMonth(url, signal)).find((g) => g.id === gameId);
+      const hit = (await getMonth(url, signal, fresh)).find((g) => g.id === gameId);
       if (hit) return hit;
     }
     return null;

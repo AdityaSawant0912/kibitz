@@ -17,7 +17,10 @@
     "prebuild": "node scripts/copy-engine.ts",
     "test:engine": "vitest run --config vitest.engine.config.ts",
     "calibrate": "vitest run --config vitest.engine.config.ts calibrate",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "ext:build": "node extension/build.ts",
+    "ext:check": "node extension/build.ts && node scripts/check-ext-bundle.ts && tsc -p extension --noEmit",
+    "ext:zip": "node extension/build.ts && node scripts/check-ext-bundle.ts && node scripts/zip-ext.ts"
   },
   "engines": {
     "node": ">=24"
@@ -44,9 +47,11 @@
     "eslint-config-next": "16.5.3",
     "fake-indexeddb": "^6.2.9",
     "fast-check": "^5.0.1",
+    "jsdom": "^31.3.0",
     "prettier": "^3.10.3",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
+    "vite": "8.4.4",
     "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@11.24.0"

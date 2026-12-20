@@ -48,3 +48,5 @@ next-env.d.ts
 /playwright/.cache/
 Thumbs.db
 /public/engine/
+extension/dist/
+extension/kibitz-extension.zip

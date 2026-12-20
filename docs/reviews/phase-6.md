@@ -1,6 +1,6 @@
 # Phase 6 review — Stats dashboard
 
-Reviewer: fresh subagent (caveman reviewer) · Diff: `git diff main...phase-6-stats` · Date: 2026-12-20
+Reviewer: fresh subagent (caveman reviewer) · Diff: `git diff main...phase-6-stats` · Date: 2026-12-19
 
 Verdict: `ok.` (0 P0, 0 P1). 5 P2, 10 P3 — all fixed.
 

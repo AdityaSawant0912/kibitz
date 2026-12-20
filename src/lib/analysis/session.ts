@@ -2,7 +2,7 @@
 // Review page data flow: game (Dexie → chess.com) → evals (cache → engine, progressive) → review.
 // Cached reviews/evals are found by gameId + settings without spawning the engine.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { chesscom } from "@/lib/chesscom";
+import { chesscom, ChesscomError } from "@/lib/chesscom";
 import { CLASSIFIER_VERSION, DEFAULT_MULTIPV, PRESETS } from "@/lib/core/config";
 import { evalSettingsHash } from "@/lib/core/keys";
 import { parsePgn } from "@/lib/core/pgn";
@@ -22,6 +22,8 @@ export interface ReviewSession {
   review?: GameReview;
   progress: { done: number; total: number; startedAt: number };
   error?: string;
+  /** Retry attempt while waiting for chess.com to publish a just-finished game. */
+  waiting?: number;
   cancel: () => void;
   restart: () => void;
 }
@@ -31,12 +33,52 @@ export const DEFAULT_SETTINGS: EngineSettings = {
   multipv: DEFAULT_MULTIPV,
 };
 
-async function loadGame(id: string, user?: string, endTime?: number, signal?: AbortSignal) {
+/** Archive lag after a game ends (spec §10.4): retry at these delays, about 2 minutes in all. */
+export const EXT_RETRY_MS = [2000, 4000, 8000, 15000, 30000, 30000, 30000];
+
+const sleep = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((res, rej) => {
+    if (signal?.aborted) return rej(signal.reason);
+    const t = setTimeout(res, ms);
+    signal?.addEventListener("abort", () => (clearTimeout(t), rej(signal.reason)), { once: true });
+  });
+
+async function loadGame(
+  id: string,
+  user?: string,
+  endTime?: number,
+  signal?: AbortSignal,
+  ext?: { fallbackPgn?: () => string | undefined; onWaiting?: (attempt: number) => void },
+) {
   const database = db();
   const row = await database.games.get(id);
   if (row) return row.game;
   if (!user) throw new Error("This game isn't saved on this device. Open it from your games list.");
-  const summary = await chesscom.findGame(user, id, { endTime }, signal);
+  // Opened by the extension right after the game ended: the public archive can lag, so keep
+  // looking (fresh, last two months only: ≤ 3 requests a try). A failed try (429, offline) is
+  // just another miss; the move-list fallback below still applies.
+  const attempt = (opts: Parameters<typeof chesscom.findGame>[2]) =>
+    ext
+      ? chesscom.findGame(user, id, opts, signal).catch((e: unknown) => {
+          // Waiting can't fix a bad username; only network trouble and rate limits are misses.
+          const bad = e instanceof ChesscomError && /not-found|invalid-username/.test(e.code);
+          if (signal?.aborted || bad) throw e;
+          return null;
+        })
+      : chesscom.findGame(user, id, opts, signal);
+  let summary = await attempt({ endTime, fresh: !!ext, maxMonths: ext ? 2 : undefined });
+  for (let i = 0; !summary && ext && i < EXT_RETRY_MS.length; i++) {
+    ext.onWaiting?.(i + 1);
+    await sleep(EXT_RETRY_MS[i], signal);
+    summary = await attempt({ endTime, fresh: true, maxMonths: 2 });
+  }
+  const pgn = summary ? undefined : ext?.fallbackPgn?.();
+  if (pgn) {
+    // Last resort: the move list the extension read from the finished game (no clocks). It comes
+    // from a URL anyone can craft, so it is never saved as this game and its review is cached
+    // under a separate id: the archive copy always wins on the next open.
+    return parsePgn(pgn, { source: "dom", id: `${id}~dom` });
+  }
   if (!summary) throw new Error("Game not found in this player's recent archives.");
   const game = parsePgn(summary.pgn, { source: "chesscom", id: summary.id, url: summary.url });
   await database.games.put({
@@ -60,7 +102,16 @@ async function cachedBySuffix<T extends { key: string; createdAt: number }>(
 
 export function useReviewSession(
   gameId: string,
-  opts: { user?: string; endTime?: number; settings?: EngineSettings; focus?: () => number },
+  opts: {
+    user?: string;
+    endTime?: number;
+    settings?: EngineSettings;
+    focus?: () => number;
+    /** Opened by the browser extension right after the game ended (archive may lag). */
+    fromExtension?: boolean;
+    /** Move list read by the extension (URL fragment), used if the archive never shows the game. */
+    fallbackPgn?: () => string | undefined;
+  },
 ): ReviewSession {
   const settings = opts.settings ?? DEFAULT_SETTINGS;
   const [state, setState] = useState<Omit<ReviewSession, "cancel" | "restart">>({
@@ -74,7 +125,7 @@ export function useReviewSession(
   useEffect(() => {
     focusRef.current = opts.focus;
   });
-  const { user, endTime } = opts;
+  const { user, endTime, fromExtension, fallbackPgn } = opts;
   const settingsKey = evalSettingsHash(settings);
 
   useEffect(() => {
@@ -94,7 +145,7 @@ export function useReviewSession(
       raf = 0;
       const batch = pending;
       pending = [];
-      ac.signal.throwIfAborted(); // → catch: "cancelled" (user) or silent (superseded)
+      if (ac.signal.aborted) return; // callback: never throw from rAF
       update((s) => {
         const evals = s.evals.slice();
         for (const pe of batch) evals[pe.ply] = pe;
@@ -104,14 +155,28 @@ export function useReviewSession(
 
     (async () => {
       update({ status: "loading", evals: [], progress: { done: 0, total: 0, startedAt: 0 } });
-      const game = await loadGame(gameId, user, endTime, ac.signal);
+      const game = await loadGame(
+        gameId,
+        user,
+        endTime,
+        ac.signal,
+        fromExtension
+          ? { fallbackPgn, onWaiting: (waiting) => update((s) => ({ ...s, waiting })) }
+          : undefined,
+      );
       ac.signal.throwIfAborted(); // → catch: "cancelled" (user) or silent (superseded)
       const total = game.plies.length + 1;
-      update((s) => ({ ...s, game, progress: { done: 0, total, startedAt: Date.now() } }));
+      update((s) => ({
+        ...s,
+        game,
+        waiting: undefined,
+        progress: { done: 0, total, startedAt: Date.now() },
+      }));
       const openings = loadOpenings();
 
       // 1) cached review for these settings + classifier (with its evals) → done, no engine.
-      const reviews = await database.reviews.where("gameId").equals(gameId).toArray();
+      // game.id, not the route id: a move-list fallback game is cached as "<id>~dom".
+      const reviews = await database.reviews.where("gameId").equals(game.id).toArray();
       const rHit = await cachedBySuffix(reviews, `|${settingsKey}|c${CLASSIFIER_VERSION}`);
       // Evals row shares the review key minus its "|c<version>" suffix (bar + arrows need it).
       const rEvals = rHit
@@ -129,7 +194,7 @@ export function useReviewSession(
         return;
       }
       // 2) cached evals → re-classify, no engine.
-      const evalRows = await database.evals.where("gameId").equals(gameId).toArray();
+      const evalRows = await database.evals.where("gameId").equals(game.id).toArray();
       const eHit = await cachedBySuffix(
         evalRows.filter((r) => r.evals.length === total),
         `|${settingsKey}`,
@@ -154,7 +219,7 @@ export function useReviewSession(
             signal: ac.signal,
             focus: focusRef.current ? () => focusRef.current!() : undefined,
             onProgress: (_d, _t, pe) => {
-              ac.signal.throwIfAborted(); // → catch: "cancelled" (user) or silent (superseded)
+              if (ac.signal.aborted) return; // callback: the engine run rejects on its own
               pending.push(pe);
               raf ||= requestAnimationFrame(flush);
             },
@@ -195,7 +260,7 @@ export function useReviewSession(
     };
     // settings object identity changes each render; settingsKey captures what matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameId, user, endTime, settingsKey, run]);
+  }, [gameId, user, endTime, settingsKey, run, fromExtension]);
 
   const cancel = useCallback(() => acRef.current?.abort(), []);
   const restart = useCallback(() => setRun((r) => r + 1), []);

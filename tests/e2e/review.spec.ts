@@ -7,13 +7,14 @@ const archives = readFileSync("tests/fixtures/chesscom/archives.json", "utf8");
 const month = readFileSync("tests/fixtures/chesscom/month.json", "utf8");
 const firstChess = JSON.parse(month).games.find((g: { rules: string }) => g.rules === "chess");
 const gameId = firstChess.url.split("/").pop() as string;
+const MONTH = (JSON.parse(archives).archives as string[]).at(-1)!.slice(-7); // "YYYY/MM" of month.json
 
 async function mockApi(page: Page) {
   await page.route("https://api.chess.com/**", (route) => {
     const url = route.request().url();
     const body = url.endsWith("/archives")
       ? archives
-      : url.endsWith("/games/2026/11")
+      : url.endsWith(`/games/${MONTH}`)
         ? month
         : /\/games\/\d{4}\/\d{2}$/.test(url)
           ? '{"games":[]}'
@@ -161,4 +162,58 @@ test("queue: pause survives reload, resume finishes", async ({ page }) => {
   });
   await page.getByLabel("Time control").selectOption("bullet");
   await expect(page.getByText("✓ Reviewed")).toBeVisible();
+});
+
+test("opened by the extension: waits for the archive to publish the game", async ({ page }) => {
+  test.setTimeout(240_000);
+  let monthCalls = 0;
+  await page.route("https://api.chess.com/**", (route) => {
+    const url = route.request().url();
+    const lagging = url.endsWith(`/games/${MONTH}`) && ++monthCalls === 1; // first look: not there yet
+    const body = url.endsWith("/archives")
+      ? archives
+      : url.endsWith(`/games/${MONTH}`) && !lagging
+        ? month
+        : '{"games":[]}';
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body,
+      headers: { "access-control-allow-origin": "*" },
+    });
+  });
+  await page.goto(`/review/${gameId}?src=ext&u=hikaru`);
+  await expect(page.getByText(/Waiting for chess.com to publish this game/)).toBeVisible();
+  await expect(page.getByRole("img", { name: /accuracy: \d/ })).toHaveCount(2, {
+    timeout: 200_000,
+  });
+  expect(monthCalls).toBeGreaterThan(1);
+});
+
+test("opened by the extension: archive never shows the game → review from the page's move list", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  // chess.com unreachable the whole time (also exercises "a failed try is just a miss").
+  await page.route("https://api.chess.com/**", (route) => route.abort("internetdisconnected"));
+  const pgn =
+    '[White "Ann"]\n[Black "Bob"]\n[Result "1-0"]\n\n1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0\n';
+  await page.goto(`/review/999000111?src=ext&u=Ann#pgn=${encodeURIComponent(pgn)}`);
+  await expect(page.getByText(/Waiting for chess.com to publish this game/)).toBeVisible();
+  await expect(page.getByRole("img", { name: /accuracy: \d/ })).toHaveCount(2, {
+    timeout: 200_000,
+  });
+  await expect(page.getByText("Ann").first()).toBeVisible();
+});
+
+test("opened by the extension with an unknown username: fails at once, no 2-minute wait", async ({
+  page,
+}) => {
+  await page.route("https://api.chess.com/**", (route) =>
+    route.fulfill({ status: 404, json: {}, headers: { "access-control-allow-origin": "*" } }),
+  );
+  await page.goto(`/review/${gameId}?src=ext&u=nobody_here_1`);
+  await expect(page.getByRole("heading", { name: /Couldn.t open this game/ })).toBeVisible({
+    timeout: 10_000,
+  });
 });
