@@ -19,7 +19,11 @@ export interface PoolOptions {
   hashMb?: number;
   idleMs?: number;
   maxRetries?: number;
+  /** Visibility probe (tests inject one). Default: document hidden, or no document. */
+  isHidden?: () => boolean;
 }
+
+const pageHidden = () => typeof document === "undefined" || document.visibilityState === "hidden";
 
 interface Slot {
   engine: UciEngine;
@@ -33,7 +37,8 @@ export function defaultPoolSize(): number {
   return Math.max(1, Math.min(hc - 1, 8));
 }
 
-const abortError = (signal?: AbortSignal) => signal?.reason ?? new DOMException("Aborted", "AbortError");
+const abortError = (signal?: AbortSignal) =>
+  signal?.reason ?? new DOMException("Aborted", "AbortError");
 
 /** Reject as soon as `signal` aborts, even if `p` never settles. */
 function abortable<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -50,6 +55,8 @@ export class EnginePool {
   private slots: Slot[] = [];
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
   private running = false;
+  /** Bumped by terminate(); a run notices and stops respawning into a dead pool. */
+  private generation = 0;
   engineName = "Stockfish";
 
   constructor(private opts: PoolOptions) {}
@@ -84,6 +91,7 @@ export class EnginePool {
 
   private ensure() {
     clearTimeout(this.idleTimer);
+    for (const s of this.slots) if (s.engine.isDead) s.engine.terminate();
     this.slots = this.slots.filter((s) => !s.engine.isDead);
     while (this.slots.length < this.opts.size) this.slots.push(this.spawn());
   }
@@ -139,38 +147,50 @@ export class EnginePool {
       return queue.splice(bi, 1)[0];
     };
 
+    const internal = new AbortController(); // stops siblings when one worker fails
+    const runSignal = signal ? AbortSignal.any([signal, internal.signal]) : internal.signal;
+    const generation = this.generation;
+
     const worker = async (slotIdx: number): Promise<void> => {
       let slot = this.slots[slotIdx];
-      const respawn = () => {
-        slot.engine.terminate();
-        slot = this.slots[slotIdx] = this.spawn();
-      };
-      for (let attempt = 0; ; attempt++) {
-        try {
-          await abortable(slot.ready, signal);
-          if (newGame) await abortable(slot.engine.newGame(), signal);
-          break;
-        } catch (e) {
-          if (signal?.aborted) return;
-          if (!(e instanceof EngineCrashed) || attempt >= maxRetries) throw e;
-          respawn();
+      let spawnAttempts = 0;
+      /** (Re)spawn until init succeeds or the retry budget is spent. */
+      const prepare = async (respawnFirst: boolean) => {
+        for (let fresh = respawnFirst; ; fresh = true) {
+          if (fresh) {
+            if (generation !== this.generation) throw abortError(runSignal); // pool terminated mid-run
+            slot.engine.terminate();
+            slot = this.slots[slotIdx] = this.spawn();
+          }
+          try {
+            await abortable(slot.ready, runSignal);
+            if (newGame) await abortable(slot.engine.newGame(), runSignal);
+            return;
+          } catch (e) {
+            if (runSignal.aborted || !(e instanceof EngineCrashed) || ++spawnAttempts > maxRetries)
+              throw e;
+          }
         }
-      }
+      };
+      await prepare(false);
       for (let job = next(); job; job = next()) {
         slot.busy = true;
         try {
-          const r = await slot.engine.search(job.fen, { ...limits, multipv: job.multipv }, signal);
+          const r = await slot.engine.search(
+            job.fen,
+            { ...limits, multipv: job.multipv },
+            runSignal,
+          );
           results.set(job.index, r);
           onResult?.(job, r);
         } catch (e) {
-          if (signal?.aborted) return;
+          if (runSignal.aborted) return;
           if (!(e instanceof EngineCrashed)) throw e;
           const n = (retries.get(job.index) ?? 0) + 1;
           retries.set(job.index, n);
           if (n > maxRetries) throw e;
           queue.unshift(job);
-          respawn();
-          await abortable(slot.ready, signal);
+          await prepare(true);
         } finally {
           slot.busy = false;
         }
@@ -179,17 +199,17 @@ export class EnginePool {
 
     try {
       this.ensure();
-      const settled = await Promise.allSettled(
+      await Promise.allSettled(
         this.slots.map((_, i) =>
           worker(i).catch((e) => {
-            failed = true; // stop siblings from taking more jobs
+            failed = true;
+            internal.abort(e);
             throw e;
           }),
         ),
       );
       if (signal?.aborted) throw abortError(signal);
-      const err = settled.find((r): r is PromiseRejectedResult => r.status === "rejected");
-      if (err) throw err.reason;
+      if (internal.signal.aborted) throw internal.signal.reason; // first worker failure
       return results;
     } finally {
       this.running = false;
@@ -202,13 +222,13 @@ export class EnginePool {
     // spec §6.3: free workers after 60 s idle while the page is hidden; re-check while visible.
     this.idleTimer = setTimeout(() => {
       if (this.running) return;
-      const hidden = typeof document === "undefined" || document.visibilityState === "hidden";
-      if (hidden || this.opts.idleMs !== undefined) this.terminate();
+      if ((this.opts.isHidden ?? pageHidden)()) this.terminate();
       else this.scheduleIdle();
     }, this.opts.idleMs ?? 60_000);
   }
 
   terminate() {
+    this.generation++;
     clearTimeout(this.idleTimer);
     for (const s of this.slots) s.engine.terminate();
     this.slots = [];

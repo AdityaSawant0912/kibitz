@@ -47,7 +47,12 @@ describe("stockfish lite-single", () => {
 
 describe("pool + analyzeGame", () => {
   test("analyzes a short game, terminal position fixed, ordered", async () => {
-    const pool = new EnginePool({ size: 2, createPort: nodePort, idleMs: 1000 });
+    const pool = new EnginePool({
+      size: 2,
+      createPort: nodePort,
+      idleMs: 1000,
+      isHidden: () => true,
+    });
     const game = parsePgn("1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0");
     const evals = await analyzeGame(pool, game, { depth: 10, multipv: 2 });
     expect(evals).toHaveLength(8);
@@ -59,7 +64,12 @@ describe("pool + analyzeGame", () => {
   });
 
   test("cancel stops within 1 s", async () => {
-    const pool = new EnginePool({ size: 1, createPort: nodePort, idleMs: 1000 });
+    const pool = new EnginePool({
+      size: 1,
+      createPort: nodePort,
+      idleMs: 1000,
+      isHidden: () => true,
+    });
     await pool.warm();
     const ac = new AbortController();
     const game = parsePgn("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7");

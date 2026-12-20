@@ -23,3 +23,4 @@ One line each: decision — why.
 - Phase detection follows Lichess `Divider` exactly (no extra "not before ply 10" rule from spec §7.5) — the rule's back-rank/mixedness signals already prevent premature middlegames; adding a ply floor would diverge from the reference we cite.
 - Per-phase accuracy uses whole-game volatility weights restricted to the phase's moves — Lichess recomputes windows per slice; global weights keep a phase's quiet/volatile character consistent with the full-game number.
 - CSP is report-only and still allows `'unsafe-inline'` scripts (Next.js inline bootstrap); nonce-based enforcement is Phase 8.
+- After a stop mid-iteration, PV2 may be one depth shallower than PV1; we keep the last info per multipv (spec §6.2 says "final depth"). Fine for the PV2-gap heuristics.

@@ -137,7 +137,14 @@ export class UciEngine {
 
   /** Mark dead and reject every pending wait (init, ready, search). */
   private fail(err: EngineCrashed) {
-    this.dead = true;
+    if (!this.dead) {
+      this.dead = true;
+      try {
+        this.port.terminate(); // a hung worker must not keep burning CPU
+      } catch {
+        /* already gone */
+      }
+    }
     const ws = this.waiters;
     this.waiters = [];
     for (const w of ws) w.reject(err);
@@ -206,7 +213,10 @@ export class UciEngine {
     const stop = () => {
       if (this.dead || grace) return;
       this.send("stop");
-      grace = setTimeout(() => this.fail(new EngineCrashed("no bestmove after stop")), STOP_GRACE_MS);
+      grace = setTimeout(
+        () => this.fail(new EngineCrashed("no bestmove after stop")),
+        STOP_GRACE_MS,
+      );
     };
     signal?.addEventListener("abort", stop, { once: true });
     const timer = limits.timeoutMs
@@ -246,7 +256,6 @@ export class UciEngine {
   }
 
   terminate() {
-    if (!this.dead) this.fail(new EngineCrashed("terminated"));
-    this.port.terminate();
+    this.fail(new EngineCrashed("terminated"));
   }
 }

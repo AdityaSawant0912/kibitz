@@ -3,6 +3,9 @@ import type { ParsedGame, PositionEval } from "@/lib/core/types";
 import type { EnginePool, Job } from "./pool";
 import type { SearchResult } from "./uci";
 
+/** Per-position watchdog (spec §6.2). */
+export const DEFAULT_TIMEOUT_MS = 15_000;
+
 export interface PositionInfo {
   index: number;
   fen: string;
@@ -86,7 +89,7 @@ export async function analyzeGame(
   const focus = o.focus;
   await pool.run(
     jobs,
-    { depth: o.depth, movetimeMs: o.movetimeMs, timeoutMs: o.timeoutMs },
+    { depth: o.depth, movetimeMs: o.movetimeMs, timeoutMs: o.timeoutMs ?? DEFAULT_TIMEOUT_MS },
     {
       signal: o.signal,
       priority: focus ? (i) => Math.abs(i - focus()) : undefined,

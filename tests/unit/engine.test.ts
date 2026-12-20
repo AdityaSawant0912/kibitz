@@ -236,7 +236,9 @@ describe("lifecycle (phase 2 review)", () => {
     await e.init();
     const ac = new AbortController();
     ac.abort();
-    await expect(e.search("8/8/8/8/8/8/8/k6K w - - 0 1", { depth: 5, multipv: 1 }, ac.signal)).rejects.toBeTruthy();
+    await expect(
+      e.search("8/8/8/8/8/8/8/k6K w - - 0 1", { depth: 5, multipv: 1 }, ac.signal),
+    ).rejects.toBeTruthy();
     expect(f.stats.searches).toBe(0);
   });
 
@@ -254,10 +256,85 @@ describe("lifecycle (phase 2 review)", () => {
     const database = new KibitzDb(`test-${Math.random()}`);
     const f = fakeEngineFactory({ delayMs: 10_000 });
     const pool = new EnginePool({ size: 2, createPort: f.create });
-    const r = await getOrAnalyzeEvals(database, pool, game, { depth: 30, multipv: 1 }, { timeoutMs: 10 });
+    const r = await getOrAnalyzeEvals(
+      database,
+      pool,
+      game,
+      { depth: 30, multipv: 1 },
+      { timeoutMs: 10 },
+    );
     expect(r.evals.some((e) => e.degraded)).toBe(true);
     expect(await database.evals.count()).toBe(0);
     pool.terminate();
     database.close();
+  });
+});
+
+describe("re-review (phase 2)", () => {
+  test("default watchdog applied", async () => {
+    const { DEFAULT_TIMEOUT_MS } = await import("@/lib/engine/analyzeGame");
+    expect(DEFAULT_TIMEOUT_MS).toBe(15_000);
+    const pool = new EnginePool({ size: 1, createPort: fakeEngineFactory().create });
+    const seen: unknown[] = [];
+    const orig = pool.run.bind(pool);
+    pool.run = (jobs, limits, o) => {
+      seen.push(limits.timeoutMs);
+      return orig(jobs, limits, o);
+    };
+    await analyzeGame(pool, parsePgn("1. e4 *"), { depth: 5, multipv: 1 });
+    expect(seen).toEqual([15_000]);
+    pool.terminate();
+  });
+  test("hung worker after stop is terminated (no CPU leak)", async () => {
+    const f = fakeEngineFactory({ delayMs: 60_000, ignoreStop: true });
+    const e = new UciEngine(f.create());
+    await e.init();
+    const ac = new AbortController();
+    const p = e.search("8/8/8/8/8/8/8/k6K w - - 0 1", { depth: 30, multipv: 1 }, ac.signal);
+    ac.abort();
+    await expect(p).rejects.toBeTruthy();
+    expect(f.stats.alive).toBe(0);
+  });
+  test("second crash during respawn still within budget → completes", async () => {
+    const game = parsePgn(fixture("pgn", "scholars-mate.pgn"));
+    const pos = gamePositions(game);
+    // spawn 1 ok, crashes on pos 2; spawn 2 crashes at init; spawn 3 ok.
+    let spawned = 0;
+    const base = fakeEngineFactory({ crashOnFen: pos[2].fen, crashTimes: 1 });
+    const flaky = fakeEngineFactory({ crashOnInit: 99 });
+    const pool = new EnginePool({
+      size: 1,
+      maxRetries: 3,
+      createPort: () => (++spawned === 2 ? flaky.create() : base.create()),
+    });
+    const evals = await analyzeGame(pool, game, { depth: 5, multipv: 2 });
+    expect(evals).toHaveLength(8);
+    pool.terminate();
+  });
+  test("one worker fails hard → siblings stop, run rejects promptly", async () => {
+    const game = parsePgn(fixture("pgn", "chesscom-2-chess-bullet.pgn"));
+    const pos = gamePositions(game);
+    const f = fakeEngineFactory({ crashOnFen: pos[1].fen, crashTimes: 99, delayMs: 5 });
+    const pool = new EnginePool({ size: 3, createPort: f.create, maxRetries: 1 });
+    await expect(analyzeGame(pool, game, { depth: 5, multipv: 2 })).rejects.toThrow(/crashed/i);
+    expect(f.stats.searches).toBeLessThan(pos.length);
+    expect(pool.busy).toBe(false);
+    pool.terminate();
+  });
+  test("idle termination only when hidden", async () => {
+    let hidden = false;
+    const f = fakeEngineFactory();
+    const pool = new EnginePool({
+      size: 1,
+      createPort: f.create,
+      idleMs: 10,
+      isHidden: () => hidden,
+    });
+    await pool.warm();
+    await new Promise((r) => setTimeout(r, 40));
+    expect(pool.workerCount).toBe(1);
+    hidden = true;
+    await new Promise((r) => setTimeout(r, 40));
+    expect(pool.workerCount).toBe(0);
   });
 });
