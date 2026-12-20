@@ -58,10 +58,11 @@ test.runIf(enabled)("calibrate vs chess.com accuracies", { timeout: 3_600_000 },
       settings: { depth, multipv: 2 },
       openings,
     });
+    if (r.summary.w.accuracy === undefined || r.summary.b.accuracy === undefined) continue;
     rows.push({
       id: g.id,
       tc: g.timeClass,
-      ours: [r.summary.w.accuracy ?? 0, r.summary.b.accuracy ?? 0],
+      ours: [r.summary.w.accuracy, r.summary.b.accuracy],
       theirs: [g.accuracies!.white, g.accuracies!.black],
       plies: game.plies.length,
     });

@@ -1,3 +1,4 @@
+// NOTE: after regenerating public/data/openings.json, bump CLASSIFIER_VERSION (cached reviews embed book labels).
 // Builds public/data/openings.json from the lichess-org/chess-openings dataset (CC0).
 // Every position along every named line is indexed by EPD (FEN without move counters) so
 // transpositions match. Value: [eco, name] for named positions, 0 for in-book intermediates.

@@ -22,3 +22,7 @@ Totals: 0 P0, 2 P1, 4 P2, 2 P3 — all fixed, tests added for 3-1, 3-2, 3-3/4/5,
 - [x] Calibration report committed (`docs/calibration.md`, 30 games, MAE 4.8)
 - [x] Core coverage ≥ 90 % lines (97 %), 100 % functions; `pnpm test:coverage` enforces it
 - [x] typecheck / lint / format / test / build green
+
+## Re-review (pass 2)
+
+All 9 confirmed fixed. New: 0 P0, 0 P1, 0 P2, 4 P3: calibration rows with no accuracy (fixed: skipped), book cap drops the exit ply (by design, in decisions), MultiPV 1 disables Brilliant/Great (in decisions, clamped in Phase 5 settings), openings identity missing from the cache key (in decisions: bump the classifier version on rebuild). Verdict `ok.`

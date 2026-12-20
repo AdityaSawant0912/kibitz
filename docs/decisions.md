@@ -35,3 +35,6 @@ One line each: decision — why.
 - Calibration is a Vitest file (`tests/engine/calibrate.test.ts`, `pnpm calibrate`) rather than `scripts/calibrate.ts`: it reuses the engine test harness (child-process Stockfish port) and TS path aliases without a second runner.
 - Calibration player defaults to a public account (`hikaru`) because the owner's chess.com username is not recorded in the repo; `CAL_USER=<name> pnpm calibrate` re-runs it for anyone.
 - Golden evals are depth 14 (not the Standard 16) to keep regeneration fast; labels are asserted on the frozen evals, so depth doesn't affect test determinism.
+- Book is capped at `BOOK_MAX_PLY` (30) per spec §4.2: a game still in book at ply 30 shows no "left book" ply rather than a fake one.
+- Brilliant and only-move Great need PV2, so MultiPV ≥ 2 is required. Settings (Phase 5) will clamp MultiPV to 2–3, and 2 is the default.
+- Reviews cached by an older `public/data/openings.json` keep their book labels. Rebuilding the openings file means bumping `CLASSIFIER_VERSION`; this is noted in `scripts/build-openings.ts`.
