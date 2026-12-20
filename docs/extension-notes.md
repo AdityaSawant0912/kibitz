@@ -1,6 +1,6 @@
 # Extension notes
 
-Verified on 2026-12-20 in Brave, logged out, on a public finished game
+Verified on 2026-12-19 in Brave, logged out, on a public finished game
 (`https://www.chess.com/game/live/190175188928`). Selectors live in
 `extension/src/content/selectors.ts` with fallbacks; re-verify when chess.com ships UI changes.
 
@@ -36,7 +36,7 @@ defined by the absence of the signals above plus ticking clocks; covered by DOM 
 Game over = at least 2 of: (1) modal present, (2) result row with `1-0` / `0-1` / `½-½`,
 (3) clocks unchanged for ≥ 3 s. Opening an archived game satisfies (1)+(2) immediately.
 
-## Real-page check (2026-12-20)
+## Real-page check (2026-12-19)
 
 The built content script, run on the finished game above with a stubbed `chrome` object:
 confirmed game over within ~1 s and produced one message with id `190175188928`, players

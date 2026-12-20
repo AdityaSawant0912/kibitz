@@ -38,6 +38,7 @@ export const EXT_RETRY_MS = [2000, 4000, 8000, 15000, 30000, 30000, 30000];
 
 const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((res, rej) => {
+    if (signal?.aborted) return rej(signal.reason);
     const t = setTimeout(res, ms);
     signal?.addEventListener("abort", () => (clearTimeout(t), rej(signal.reason)), { once: true });
   });
@@ -53,25 +54,28 @@ async function loadGame(
   const row = await database.games.get(id);
   if (row) return row.game;
   if (!user) throw new Error("This game isn't saved on this device. Open it from your games list.");
-  let summary = await chesscom.findGame(user, id, { endTime, fresh: !!ext }, signal);
-  // Opened by the extension right after the game ended: the public archive can lag.
+  // Opened by the extension right after the game ended: the public archive can lag, so keep
+  // looking (fresh, recent months only: ≤ 3 requests a try). A failed try (429, offline) is
+  // just another miss; the move-list fallback below still applies.
+  const attempt = (opts: Parameters<typeof chesscom.findGame>[2]) =>
+    ext
+      ? chesscom.findGame(user, id, opts, signal).catch((e: unknown) => {
+          if (signal?.aborted) throw e;
+          return null;
+        })
+      : chesscom.findGame(user, id, opts, signal);
+  let summary = await attempt({ endTime, fresh: !!ext });
   for (let i = 0; !summary && ext && i < EXT_RETRY_MS.length; i++) {
     ext.onWaiting?.(i + 1);
     await sleep(EXT_RETRY_MS[i], signal);
-    summary = await chesscom.findGame(user, id, { endTime, fresh: true }, signal);
+    summary = await attempt({ endTime, fresh: true, maxMonths: 2 });
   }
   const pgn = summary ? undefined : ext?.fallbackPgn?.();
   if (pgn) {
-    // Last resort: the move list the extension read from the finished game (no clocks).
-    const game = parsePgn(pgn, { source: "dom", id });
-    await database.games.put({
-      id,
-      game,
-      username: user.toLowerCase(),
-      endTime: 0,
-      addedAt: Date.now(),
-    });
-    return game;
+    // Last resort: the move list the extension read from the finished game (no clocks). It comes
+    // from a URL anyone can craft, so it is never saved as this game and its review is cached
+    // under a separate id: the archive copy always wins on the next open.
+    return parsePgn(pgn, { source: "dom", id: `${id}~dom` });
   }
   if (!summary) throw new Error("Game not found in this player's recent archives.");
   const game = parsePgn(summary.pgn, { source: "chesscom", id: summary.id, url: summary.url });

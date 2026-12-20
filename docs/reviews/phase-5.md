@@ -1,6 +1,6 @@
 # Phase 5 review — Landing, games, Analyze tab, settings
 
-Reviewer: fresh subagent (caveman reviewer) · Diff: `git diff main...phase-5-app` · Date: 2026-12-20
+Reviewer: fresh subagent (caveman reviewer) · Diff: `git diff main...phase-5-app` · Date: 2026-12-19
 
 Totals: 0 P0, 3 P1, 20 P2, 11 P3. Status: all fixed except where noted.
 

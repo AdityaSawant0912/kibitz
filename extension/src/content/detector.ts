@@ -4,6 +4,8 @@ import { q, qa } from "./selectors";
 
 export const RESULT_RE = /^(1-0|0-1|½-½|1\/2-1\/2)$/;
 export const CLOCK_IDLE_MS = 3000;
+/** Every clock shows a running time ("0:42", "1:05:10"), not daily text like "3 days". */
+const TIME_RE = /^\d+:\d{2}(:\d{2})?(\.\d)?$/;
 
 /** Game id from a chess.com game URL, or null if this isn't a single-game page. */
 export function gameIdFromUrl(href: string): { id: string; kind: "live" | "daily" } | null {
@@ -27,7 +29,10 @@ export interface Signals {
 /** Read the two DOM signals (the clock signal needs time, see ClockWatch). */
 export function readSignals(root: ParentNode): Omit<Signals, "clocksIdle"> {
   const r = q(root, "resultRow")?.textContent?.trim() ?? "";
-  return { modal: !!q(root, "gameOverModal"), result: RESULT_RE.test(r) ? r : null };
+  const modal = q(root, "gameOverModal");
+  // A pre-rendered, hidden panel is not a signal (checkVisibility: Chrome 105+).
+  const shown = !!modal && (modal.checkVisibility?.() ?? true);
+  return { modal: shown, result: RESULT_RE.test(r) ? r : null };
 }
 
 /** ≥ 2 independent signals required. */
@@ -35,10 +40,14 @@ export function isConfirmed(s: Signals): boolean {
   return Number(s.modal) + Number(!!s.result) + Number(s.clocksIdle) >= 2;
 }
 
-/** Tracks whether clock text has stopped changing for CLOCK_IDLE_MS. */
+/**
+ * True once timed clocks that were seen ticking have stopped for CLOCK_IDLE_MS. Static clocks
+ * (daily games, a finished game opened later) never count: they prove nothing.
+ */
 export class ClockWatch {
   private last = "";
   private since = 0;
+  private ticked = false;
   constructor(private now: () => number = Date.now) {}
   sample(root: ParentNode): boolean {
     const text = qa(root, "clock")
@@ -46,11 +55,13 @@ export class ClockWatch {
       .join("|");
     const t = this.now();
     if (text !== this.last) {
+      if (this.last) this.ticked = true;
       this.last = text;
       this.since = t;
       return false;
     }
-    return text !== "" && t - this.since >= CLOCK_IDLE_MS;
+    const timed = text !== "" && text.split("|").every((c) => TIME_RE.test(c));
+    return timed && this.ticked && t - this.since >= CLOCK_IDLE_MS;
   }
 }
 

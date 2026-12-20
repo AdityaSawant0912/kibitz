@@ -5,7 +5,7 @@ Our accuracy vs chess.com's own `accuracies` field (Published-Data API), same ga
 - Player: `hikaru` (public games; the owner's username can be used with `CAL_USER=<name> pnpm calibrate`)
 - Games: 30 standard games, 60 player-accuracies, newest first
 - Engine: Stockfish 19 Lite WASM, depth 14, MultiPV 2 · classifier v1
-- Date: 2026-12-20
+- Date: 2026-12-19
 
 ## Accuracy agreement
 

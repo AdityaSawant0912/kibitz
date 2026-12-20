@@ -39,3 +39,15 @@ export function reviewUrl(appUrl: string, m: OpenReview, username: string): stri
   if (m.pgn) u.hash = `pgn=${encodeURIComponent(m.pgn)}`;
   return u.toString();
 }
+
+/** Only https origins, or http on localhost for development. */
+export function validAppUrl(v: string): string | null {
+  try {
+    const u = new URL(v);
+    const local = u.hostname === "localhost" || u.hostname === "127.0.0.1";
+    if (u.protocol === "https:" || (u.protocol === "http:" && local)) return u.origin;
+  } catch {
+    /* fall through */
+  }
+  return null;
+}

@@ -4,6 +4,7 @@
     "lib": ["dom", "dom.iterable", "esnext"],
     "types": [],
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "plugins": []
   },
   "include": ["src/**/*.ts", "build.ts", "../tests/ext/**/*.ts"],

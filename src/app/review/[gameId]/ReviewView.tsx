@@ -39,7 +39,8 @@ function readHashPgn(): string | undefined {
   const m = location.hash.match(/^#pgn=([\s\S]+)$/);
   if (!m) return undefined;
   try {
-    return decodeURIComponent(m[1]).slice(0, 64 * 1024);
+    const pgn = decodeURIComponent(m[1]);
+    return pgn.length <= 64 * 1024 ? pgn : undefined; // oversize: ignore, never truncate
   } catch {
     return undefined;
   }

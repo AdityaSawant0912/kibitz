@@ -54,3 +54,5 @@ One line each: decision — why.
 - Extension builds with Vite library mode (one IIFE per entry) via `extension/build.ts`, not WXT/crxjs: no new framework for three small entry points.
 - Player sides come from the page title ("Chess: White vs Black - id"), falling back to which clock is black; `.cc-user-username-white/black` are text-colour classes, not sides (found on the real page).
 - When opened by the extension, the review page retries the public archive (2 s → 30 s, ~2 min, bypassing caches for the current and previous month), then falls back to the move list the extension put in the URL fragment.
+- Extension app address is build-time only (`EXT_APP_URL`, validated), not an option: anything able to write synced storage could otherwise send reviews (PGN, username) to another site (phase 7 review).
+- A review built from the extension's move-list fallback (archive never showed the game) is cached under `<id>~dom` and the game itself is not saved: the fragment can be crafted, so the real archive copy always wins later.

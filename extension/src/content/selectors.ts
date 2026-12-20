@@ -1,9 +1,10 @@
 // All chess.com DOM selectors in one place, each an array of fallbacks (first match wins).
-// Last verified: 2026-12-20 (see docs/extension-notes.md). Update the date when re-verifying.
+// Last verified: 2026-12-19 (see docs/extension-notes.md). Update the date when re-verifying.
 export const SELECTORS = {
-  gameOverModal: [".game-over-modal-shell-container", "[class*='game-over-modal']"],
-  gameOverTitle: [".game-over-modal-title-component", "[class*='game-over-modal-title']"],
-  resultRow: [".move-list-row.result-row .game-result", ".game-result"],
+  // No substring/unscoped fallbacks for the two game-over signals: a loose match mid-game
+  // would count as a signal.
+  gameOverModal: [".game-over-modal-shell-container"],
+  resultRow: [".move-list-row.result-row .game-result"],
   clock: [".clock-component .clock-time-monospace", ".clock-component"],
   plies: [".main-line-row [data-node]", "[data-node].main-line-ply"],
   plyText: [".node-highlight-content"],

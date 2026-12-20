@@ -14,19 +14,23 @@ pnpm ext:zip                   # build + check + extension/kibitz-extension.zip
 1. Open `chrome://extensions` (Brave: `brave://extensions`).
 2. Turn on **Developer mode**.
 3. **Load unpacked** → choose `extension/dist`.
-4. Optional: open the extension's **Options** to set your username, "ask first" vs "open right
-   away", and the app address.
+4. Optional: open the extension's **Options** to set your username and "ask first" vs "open right
+   away". The app address is fixed at build time (`EXT_APP_URL`), so synced storage can't
+   redirect reviews elsewhere.
 
 ## Fair play (spec §9.2) — how it's enforced
 
 - The content script is only the game-over detector (`src/content/detector.ts`, ~5 KB). It never
   reads the board and makes no network requests.
-- It acts only when **two independent signals** agree: the game-over panel, the result in the move
-  list (`1-0` / `0-1` / `½-½`), or clocks unchanged for 3 s.
+- It acts only when **two independent signals** agree: the visible game-over panel, the result in
+  the move list (`1-0` / `0-1` / `½-½`), or running clocks that stopped for 3 s (static clocks,
+  like a daily game's "3 days", never count).
 - `tests/ext/fairplay.test.ts`: with an in-progress page (clocks ticking, even with a stray result
   text) the post-game module is never imported and nothing is sent.
-- `scripts/check-ext-bundle.ts` fails the build if any bundle contains engine code (Stockfish,
-  WASM, UCI commands, workers) or the manifest asks for engine-related or broad permissions.
+- `scripts/check-ext-bundle.ts` fails the build on: any file beyond the expected set, engine markers
+  (Stockfish, WASM, UCI, workers) in any script, network or code-loading calls (`fetch`, XHR,
+  WebSocket, `eval`) or large blobs in the content script, and any manifest permission, match
+  pattern or CSP different from the exact allowlist.
 
 ### Manual check
 

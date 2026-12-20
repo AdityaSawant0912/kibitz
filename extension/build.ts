@@ -5,10 +5,14 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
+import { validAppUrl } from "./src/messages.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = resolve(here, "dist");
-const appUrl = process.env.EXT_APP_URL || "https://kibitz.adityasawant.dev";
+const wanted = process.env.EXT_APP_URL || "https://kibitz.adityasawant.dev";
+const appUrl = validAppUrl(wanted);
+if (appUrl !== wanted)
+  throw new Error(`EXT_APP_URL must be a bare https origin (or http://localhost): ${wanted}`);
 
 rmSync(out, { recursive: true, force: true });
 const entries = {

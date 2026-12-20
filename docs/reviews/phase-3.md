@@ -1,6 +1,6 @@
 # Phase 3 review — Classification, accuracy, phases, book
 
-Reviewer: fresh subagent (caveman reviewer) · Diff: `git diff main...phase-3-classify` · Date: 2026-12-20
+Reviewer: fresh subagent (caveman reviewer) · Diff: `git diff main...phase-3-classify` · Date: 2026-12-19
 
 | ID  | Sev | file:line                       | Caveman note                                                          | Status                           | Fix SHA |
 | --- | --- | ------------------------------- | --------------------------------------------------------------------- | -------------------------------- | ------- |

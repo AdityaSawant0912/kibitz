@@ -1,6 +1,6 @@
 # Phase 4 review — Design system and review UI
 
-Reviewer: fresh subagent (caveman reviewer) · Diff: `git diff main...phase-4-review-ui` · Date: 2026-12-20
+Reviewer: fresh subagent (caveman reviewer) · Diff: `git diff main...phase-4-review-ui` · Date: 2026-12-19
 
 | ID   | Sev | file:line                                   | Caveman note                                                         | Status                                                                     | Fix SHA |
 | ---- | --- | ------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------- |

@@ -21,6 +21,7 @@ for (const file of walk(root).sort()) {
   const local = Buffer.alloc(30);
   local.writeUInt32LE(0x04034b50, 0);
   local.writeUInt16LE(20, 4); // version needed
+  local.writeUInt16LE(0x0021, 12); // DOS date 1980-01-01 (fixed: reproducible zips)
   local.writeUInt32LE(crc, 14);
   local.writeUInt32LE(data.length, 18);
   local.writeUInt32LE(data.length, 22);
@@ -29,6 +30,7 @@ for (const file of walk(root).sort()) {
   central.writeUInt32LE(0x02014b50, 0);
   central.writeUInt16LE(20, 4);
   central.writeUInt16LE(20, 6);
+  central.writeUInt16LE(0x0021, 14);
   central.writeUInt32LE(crc, 16);
   central.writeUInt32LE(data.length, 20);
   central.writeUInt32LE(data.length, 24);

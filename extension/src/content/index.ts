@@ -13,6 +13,7 @@ export const loaders = {
 };
 
 export function main(root: Document = document) {
+  // Runs for the page's lifetime (SPA navigation reuses it), so the cleanup is not kept.
   return startDetector({
     root,
     onGameOver: async ({ id, result }) => {
@@ -24,12 +25,14 @@ export function main(root: Document = document) {
       const names = players(root);
       if (!names) return; // unrecognised page: do nothing rather than guess
       const open = () =>
-        void chrome.runtime.sendMessage({
-          type: "open-review",
-          gameId: id,
-          players: names,
-          pgn: scrapePgn(root, result) ?? undefined,
-        });
+        chrome.runtime
+          .sendMessage({
+            type: "open-review",
+            gameId: id,
+            players: names,
+            pgn: scrapePgn(root, result) ?? undefined,
+          })
+          .catch(() => {}); // extension reloaded/updated: nothing to do
       const prefs = await loadPrefs();
       if (prefs.mode === "auto") open();
       else showToast({ label: "Game over.", action: "Review this game", onAction: open });

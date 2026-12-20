@@ -9,16 +9,20 @@ function sanOf(node: Element): string {
   return /^[KQRBN]$/.test(fig) && !text.startsWith(fig) ? fig + text : text;
 }
 
+const NAME = /^[A-Za-z0-9_-]{1,32}$/;
+
 /** [white, black], from the title first, then from the board sides (top clock tells colour). */
 export function players(root: Document | ParentNode): [string, string] | null {
   const title = "title" in root ? (root as Document).title : "";
   const m = title.match(/^Chess: ([A-Za-z0-9_-]{1,32}) vs ([A-Za-z0-9_-]{1,32}) - /);
   if (m) return [m[1], m[2]];
-  const top = q(root, "topName")?.textContent?.trim();
-  const bottom = q(root, "bottomName")?.textContent?.trim();
-  if (!top || !bottom) return null;
-  const topIsBlack = q(root, "topClock")?.classList.contains("clock-black") ?? true;
-  return topIsBlack ? [bottom, top] : [top, bottom];
+  const top = q(root, "topName")?.textContent?.trim() ?? "";
+  const bottom = q(root, "bottomName")?.textContent?.trim() ?? "";
+  const clock = q(root, "topClock")?.classList;
+  if (!NAME.test(top) || !NAME.test(bottom) || !clock) return null;
+  if (clock.contains("clock-black")) return [bottom, top];
+  if (clock.contains("clock-white")) return [top, bottom];
+  return null; // side unknown: don't guess
 }
 
 export function scrapePgn(root: Document | ParentNode, result: string | null): string | null {

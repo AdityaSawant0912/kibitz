@@ -15,7 +15,7 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   if (host !== "www.chess.com") return;
   const m = parseOpenReview(message);
   if (!m) return;
-  void loadPrefs().then((p) =>
-    chrome.tabs.create({ url: reviewUrl(p.appUrl, m, p.username), active: true }),
-  );
+  loadPrefs()
+    .then((p) => chrome.tabs.create({ url: reviewUrl(p.appUrl, m, p.username), active: true }))
+    .catch((e) => console.error("Kibitz: couldn't open the review", e));
 });
