@@ -22,6 +22,8 @@ export interface Settings {
   board: BoardTheme;
   coordinates: boolean;
   animations: boolean;
+  /** Move sounds (review stepping, analyze board). */
+  sounds: boolean;
 }
 
 export const DEFAULTS: Settings = {
@@ -34,6 +36,7 @@ export const DEFAULTS: Settings = {
   board: "slate",
   coordinates: true,
   animations: true,
+  sounds: true,
 };
 
 export const SETTINGS_KEY = "kibitz.settings";

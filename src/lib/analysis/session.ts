@@ -24,8 +24,15 @@ export interface ReviewSession {
   error?: string;
   /** Retry attempt while waiting for chess.com to publish a just-finished game. */
   waiting?: number;
+  /**
+   * The review shown was made at other engine settings (eval settings hash, e.g. "d16-m2"):
+   * a saved review is never thrown away just because the settings changed since.
+   */
+  otherSettings?: string;
   cancel: () => void;
   restart: () => void;
+  /** Analyse again at the current settings (ignores a review made at other settings). */
+  reanalyze: () => void;
 }
 
 export const DEFAULT_SETTINGS: EngineSettings = {
@@ -114,12 +121,13 @@ export function useReviewSession(
   },
 ): ReviewSession {
   const settings = opts.settings ?? DEFAULT_SETTINGS;
-  const [state, setState] = useState<Omit<ReviewSession, "cancel" | "restart">>({
+  const [state, setState] = useState<Omit<ReviewSession, "cancel" | "restart" | "reanalyze">>({
     status: "loading",
     evals: [],
     progress: { done: 0, total: 0, startedAt: 0 },
   });
   const [run, setRun] = useState(0);
+  const forceRef = useRef(false);
   const acRef = useRef<AbortController | null>(null);
   const focusRef = useRef(opts.focus);
   useEffect(() => {
@@ -131,6 +139,10 @@ export function useReviewSession(
   useEffect(() => {
     const ac = new AbortController();
     acRef.current = ac;
+    // One-shot: "Re-analyse" skips a review made at other settings for this run only.
+    // ponytail: in dev StrictMode the doubled effect consumes it on the first pass.
+    const force = forceRef.current;
+    forceRef.current = false;
     // A newer run (gameId/settings change, restart, unmount) supersedes this one: it must not
     // write state any more. A user Cancel aborts without superseding → status "cancelled".
     let superseded = false;
@@ -189,9 +201,31 @@ export function useReviewSession(
           status: "done",
           review: rHit.review,
           evals: rEvals.evals,
+          otherSettings: undefined,
           progress: { ...s.progress, done: total },
         }));
         return;
+      }
+      // 1b) a finished review at other settings (e.g. made before the settings changed): show
+      // it instead of re-running the engine, unless the user asked to re-analyse.
+      if (!force) {
+        const others = reviews
+          .filter((r) => r.key.endsWith(`|c${CLASSIFIER_VERSION}`))
+          .sort((a, b) => b.createdAt - a.createdAt);
+        for (const r of others) {
+          const ev = await database.evals.get(r.key.slice(0, r.key.lastIndexOf("|")));
+          if (ev?.evals.length !== total) continue;
+          ac.signal.throwIfAborted();
+          update((s) => ({
+            ...s,
+            status: "done",
+            review: r.review,
+            evals: ev.evals,
+            otherSettings: r.key.split("|")[2],
+            progress: { ...s.progress, done: total },
+          }));
+          return;
+        }
       }
       // 2) cached evals → re-classify, no engine.
       const evalRows = await database.evals.where("gameId").equals(game.id).toArray();
@@ -243,6 +277,7 @@ export function useReviewSession(
         status: "done",
         evals,
         review,
+        otherSettings: undefined,
         progress: { ...s.progress, done: total },
       }));
     })().catch((e: Error) => {
@@ -264,5 +299,9 @@ export function useReviewSession(
 
   const cancel = useCallback(() => acRef.current?.abort(), []);
   const restart = useCallback(() => setRun((r) => r + 1), []);
-  return { ...state, cancel, restart };
+  const reanalyze = useCallback(() => {
+    forceRef.current = true;
+    setRun((r) => r + 1);
+  }, []);
+  return { ...state, cancel, restart, reanalyze };
 }

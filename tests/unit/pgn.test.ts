@@ -201,3 +201,22 @@ test("game url: only chess.com game links are kept from [Link]", async () => {
   const ok = parsePgn('[Link "https://www.chess.com/game/live/123"]\n\n1. e4 *');
   expect(ok.url).toBe("https://www.chess.com/game/live/123");
 });
+
+test("toPgn round-trips moves, players, result and clocks", async () => {
+  const { parsePgn, toPgn } = await import("@/lib/core/pgn");
+  const src =
+    '[White "Ann"]\n[Black "Bob"]\n[Result "1-0"]\n[TimeControl "180"]\n\n1. e4 {[%clk 0:02:59.1]} e5 {[%clk 0:02:58]} 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0';
+  const g = parsePgn(src);
+  const out = toPgn(g);
+  expect(out).toContain('[White "Ann"]');
+  expect(out).toContain("1. e4 {[%clk 0:02:59.1]} e5");
+  const back = parsePgn(out);
+  expect(back.plies.map((p) => p.san)).toEqual(g.plies.map((p) => p.san));
+  expect(back.result).toBe("1-0");
+  expect(back.plies[0].clockMs).toBe(g.plies[0].clockMs);
+  // Black to move from a FEN: "1..." numbering and SetUp/FEN tags.
+  const f = parsePgn('[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/4P3/4K3 b - - 0 1"]\n\n1... Kd7 2. e4 *');
+  const fo = toPgn(f);
+  expect(fo).toContain("1... Kd7 2. e4 *");
+  expect(parsePgn(fo).plies).toHaveLength(2);
+});

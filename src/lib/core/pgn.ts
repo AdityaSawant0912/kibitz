@@ -272,3 +272,50 @@ export function gameFromFen(fen: string): ParsedGame {
     plies: [],
   };
 }
+
+const clk = (ms: number) => {
+  const s = Math.round(ms / 100) / 10;
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = (s % 60).toFixed(1).padStart(4, "0");
+  return `${h}:${String(m).padStart(2, "0")}:${sec}`;
+};
+
+/** PGN for a parsed game (Copy PGN): main headers, clocks when known, numbering from the FEN. */
+export function toPgn(g: ParsedGame): string {
+  const date = g.endTime
+    ? new Date(g.endTime * 1000).toISOString().slice(0, 10).replaceAll("-", ".")
+    : "????.??.??";
+  const tags: [string, string | number | undefined][] = [
+    ["Site", g.url ? "Chess.com" : "?"],
+    ["Date", date],
+    ["White", g.white.name],
+    ["Black", g.black.name],
+    ["Result", g.result],
+    ["WhiteElo", g.white.rating],
+    ["BlackElo", g.black.rating],
+    ["TimeControl", g.timeControl],
+    ["ECO", g.eco],
+    ["Termination", g.termination],
+    ["Link", g.url],
+  ];
+  const standard = g.initialFen.startsWith("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w");
+  if (!standard) tags.push(["SetUp", "1"], ["FEN", g.initialFen]);
+  const head = tags
+    .filter(([, v]) => v !== undefined && v !== "")
+    .map(([k, v]) => `[${k} "${String(v).replaceAll('"', "'")}"]`)
+    .join("\n");
+  const [, side, , , , full] = g.initialFen.split(" ");
+  let n = Number(full) || 1;
+  let white = side !== "b";
+  const parts: string[] = [];
+  g.plies.forEach((p, i) => {
+    if (white) parts.push(`${n}.`);
+    else if (i === 0) parts.push(`${n}...`);
+    parts.push(p.san);
+    if (p.clockMs !== undefined) parts.push(`{[%clk ${clk(p.clockMs)}]}`);
+    if (!white) n++;
+    white = !white;
+  });
+  return `${head}\n\n${[...parts, g.result].join(" ")}\n`;
+}

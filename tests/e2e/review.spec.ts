@@ -48,8 +48,12 @@ test("games list → review: progressive analysis, labels, keyboard, a11y", asyn
     timeout: 200_000,
   });
 
-  // Keyboard: → steps one ply; move list marks it current.
+  // Summary is the landing tab and carries a compact eval graph.
+  await expect(page.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#panel-summary .h-16")).toBeVisible();
+  // Keyboard: → steps one ply (and switches to the Moves tab); move list marks it current.
   await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "Moves" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("img", { name: /Position after 1\. / })).toBeVisible();
   await page.getByRole("tab", { name: "Moves" }).click();
   await expect(page.locator('[aria-current="true"]')).toHaveCount(1);
@@ -59,8 +63,16 @@ test("games list → review: progressive analysis, labels, keyboard, a11y", asyn
   await page.keyboard.press("Home");
   await expect(page.getByRole("img", { name: /Starting position/ })).toBeVisible();
 
+  // Your own line: a move that isn't the game's branches off; ← steps back to the game.
+  await page.locator('[data-square="h2"]').click();
+  await page.locator('[data-square="h3"]').click();
+  await expect(page.getByRole("img", { name: /Your line: position after h3/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back to game" })).toBeVisible();
   const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
   expect(axe.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
+  await page.getByRole("heading", { level: 1 }).focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("img", { name: /Starting position/ })).toBeVisible();
 });
 
 const SIZES = [
