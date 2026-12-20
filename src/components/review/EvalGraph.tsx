@@ -95,7 +95,7 @@ export function EvalGraph({
             className="pointer-events-none absolute top-1 font-mono text-[10px] tracking-wide text-[var(--fg-faint)] uppercase"
             style={{ left: `calc(${(b.from / n) * 100}% + 6px)` }}
           >
-            {b.to - b.from > n * 0.12 ? b.ph : ""}
+            {b.to - b.from > n * 0.2 ? b.ph : ""}
           </span>
         ))}
       </div>

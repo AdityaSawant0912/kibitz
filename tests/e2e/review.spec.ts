@@ -1,0 +1,97 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+
+// chess.com Published-Data API mocked with recorded responses (no network).
+const archives = readFileSync("tests/fixtures/chesscom/archives.json", "utf8");
+const month = readFileSync("tests/fixtures/chesscom/month.json", "utf8");
+const firstChess = JSON.parse(month).games.find((g: { rules: string }) => g.rules === "chess");
+const gameId = firstChess.url.split("/").pop() as string;
+
+async function mockApi(page: Page) {
+  await page.route("https://api.chess.com/**", (route) => {
+    const url = route.request().url();
+    const body = url.endsWith("/archives")
+      ? archives
+      : url.endsWith("/games/2026/11")
+        ? month
+        : /\/games\/\d{4}\/\d{2}$/.test(url)
+          ? '{"games":[]}'
+          : "{}";
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body,
+      headers: { "access-control-allow-origin": "*" },
+    });
+  });
+}
+
+test.describe.configure({ mode: "serial" });
+
+test("games list → review: progressive analysis, labels, keyboard, a11y", async ({ page }) => {
+  test.setTimeout(240_000);
+  await mockApi(page);
+  await page.goto("/games/hikaru");
+  const link = page.locator(`a[href^="/review/${gameId}"]`);
+  await expect(link).toBeVisible();
+  await link.click();
+  await expect(page).toHaveURL(new RegExp(`/review/${gameId}`));
+
+  // Board renders before analysis completes.
+  await expect(page.getByRole("img", { name: /Starting position/ })).toBeVisible({
+    timeout: 15_000,
+  });
+  // Analysis completes → accuracy numbers (not "—") for both players.
+  await expect(page.getByRole("img", { name: /accuracy: \d/ })).toHaveCount(2, {
+    timeout: 200_000,
+  });
+
+  // Keyboard: → steps one ply; move list marks it current.
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("img", { name: /Position after 1\. / })).toBeVisible();
+  await page.getByRole("tab", { name: "Moves" }).click();
+  await expect(page.locator('[aria-current="true"]')).toHaveCount(1);
+  await page.keyboard.press("End");
+  await page.keyboard.press("Home");
+  await expect(page.getByRole("img", { name: /Starting position/ })).toBeVisible();
+
+  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(axe.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
+});
+
+const SIZES = [
+  { name: "1440", width: 1440, height: 900 },
+  { name: "1024", width: 1024, height: 768 },
+  { name: "390", width: 390, height: 844 },
+];
+
+for (const theme of ["dark", "light"] as const) {
+  test(`screenshots ${theme}`, async ({ page }) => {
+    test.setTimeout(240_000);
+    await mockApi(page);
+    await page.goto(`/review/${gameId}?u=hikaru&t=${firstChess.end_time}`);
+    await expect(page.getByRole("img", { name: /accuracy: \d/ })).toHaveCount(2, {
+      timeout: 200_000,
+    });
+    await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+    for (let i = 0; i < 24; i++) await page.keyboard.press("ArrowRight");
+    for (const s of SIZES) {
+      await page.setViewportSize({ width: s.width, height: s.height });
+      await page.waitForTimeout(300);
+      await page.screenshot({
+        path: `docs/screenshots/phase-4-review-${s.name}-${theme}.png`,
+        fullPage: s.width < 1100,
+      });
+      if (theme === "light") {
+        const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+        expect(
+          axe.violations.flatMap((v) =>
+            v.nodes.map((n) => `${v.id}: ${n.target} ${n.any[0]?.message ?? ""}`),
+          ),
+          `axe @${s.name} light`,
+        ).toEqual([]);
+      }
+    }
+  });
+}

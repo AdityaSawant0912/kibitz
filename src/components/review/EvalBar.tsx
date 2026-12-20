@@ -28,7 +28,7 @@ export function EvalBar({
         style={{ height: `${white}%`, [whiteOnBottom ? "bottom" : "top"]: 0 }}
       />
       <span
-        className={`absolute inset-x-0 text-center font-mono text-[10px] font-semibold tabular-nums ${
+        className={`absolute inset-x-0 text-center font-mono text-[9px] font-semibold tracking-tighter tabular-nums sm:text-[10px] ${
           leadingWhite ? "text-[var(--eval-black)]" : "text-[var(--eval-white)]"
         } ${leadingWhite === whiteOnBottom ? "bottom-1" : "top-1"}`}
       >

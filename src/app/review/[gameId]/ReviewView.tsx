@@ -250,7 +250,7 @@ export function ReviewView() {
           className="mx-auto w-full max-w-[calc(var(--board-w)+2rem)] min-w-0"
         >
           {strip(topColor)}
-          <div className="grid grid-cols-[18px_1fr] gap-2 sm:grid-cols-[24px_1fr]">
+          <div className="grid grid-cols-[22px_1fr] gap-1.5 sm:grid-cols-[26px_1fr] sm:gap-2">
             <EvalBar winPct={whiteWin(posEval)} text={text} orientation={orientation} />
             <div
               className="overflow-hidden rounded-[var(--radius-sm)] shadow-[var(--shadow)]"
