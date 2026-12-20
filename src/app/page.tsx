@@ -64,11 +64,11 @@ const FAQ = [
   },
   {
     q: "Will my accuracy match chess.com's?",
-    a: "Close, not identical. chess.com's formula isn't public, so we use Lichess's open method. On 30 test games we were within about 5 points on average.",
+    a: "Close, not identical. chess.com's formula isn't public, so we use Lichess's open method. On 30 test games we averaged 4.8 points off (we read about 3 points higher), and 60% of games were within 5 points.",
   },
   {
     q: "How fast is it?",
-    a: "A 40-move game takes about 10–20 seconds on a modern laptop at the Standard preset. You can browse the game while it runs, and results are cached.",
+    a: "In our benchmark a 40-move game took about 10 seconds on an 8-core laptop at the Standard preset, and about 17 seconds on 4 cores. Slower machines take longer. You can browse the game while it runs, and results are cached.",
   },
   {
     q: "What do you store?",
@@ -76,9 +76,15 @@ const FAQ = [
   },
   {
     q: "Which engine is it?",
-    a: "Stockfish 19, compiled to WebAssembly (GPL-3.0). Kibitz itself is open source under the GPL too.",
+    a: `Stockfish 19, compiled to WebAssembly (GPL-3.0). ${APP_NAME} itself is open source under the GPL too.`,
   },
 ];
+
+export const metadata = {
+  title: { absolute: `${APP_NAME} · Free chess game review in your browser` },
+  description:
+    "Move labels, accuracy by phase, eval graph and key moments for your chess.com games, computed by Stockfish in your browser. No account, no upload.",
+};
 
 export default function Home() {
   return (
@@ -93,7 +99,7 @@ export default function Home() {
           </h1>
           <p className="mt-5 max-w-xl text-lg text-fg-dim">
             Move-by-move labels, accuracy and key moments for your chess.com games — computed by
-            Stockfish right in your browser. No account, no upload, no limit.
+            Stockfish right in your browser. No account, no upload.
           </p>
           <div className="mt-8 max-w-xl">
             <UsernameForm size="lg" />

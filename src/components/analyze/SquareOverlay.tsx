@@ -1,5 +1,6 @@
 "use client";
 // Accessible input layer over the SVG board: one button per square (keyboard + click + drag).
+import { useRef } from "react";
 import type { Color } from "@/lib/core/types";
 
 const FILES = "abcdefgh";
@@ -18,14 +19,17 @@ export function SquareOverlay({
   selected,
   targets,
   onSquare,
+  onDrag,
 }: {
   /** square → FEN piece char */
   pieces: Record<string, string>;
   orientation: Color;
   selected?: string;
   targets?: Set<string>;
-  /** `drag` = pointer released on a different square than it went down on. */
-  onSquare: (sq: string, how: "click" | "drop") => void;
+  /** Click / Enter / Space on a square. */
+  onSquare: (sq: string) => void;
+  /** Pointer went down on `from` and up on a different square `to` (mouse or touch). */
+  onDrag?: (from: string, to: string) => void;
 }) {
   const squares: string[] = [];
   for (let row = 0; row < 8; row++)
@@ -34,10 +38,33 @@ export function SquareOverlay({
       const r = orientation === "w" ? 7 - row : row;
       squares.push(`${FILES[f]}${r + 1}`);
     }
-  let downOn: string | null = null;
+  const drag = useRef<{ from: string | null; suppressClick: boolean }>({
+    from: null,
+    suppressClick: false,
+  });
+  // Square under the pointer from coordinates (touch keeps targeting the origin, so don't trust e.target).
+  const at = (e: React.PointerEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const col = Math.floor(((e.clientX - r.left) / r.width) * 8);
+    const row = Math.floor(((e.clientY - r.top) / r.height) * 8);
+    return col < 0 || col > 7 || row < 0 || row > 7 ? null : squares[row * 8 + col];
+  };
   return (
     <div
-      className="absolute inset-0 grid grid-cols-8 grid-rows-8"
+      className="absolute inset-0 grid touch-none grid-cols-8 grid-rows-8"
+      onPointerDown={(e) => {
+        drag.current.from = at(e);
+        drag.current.suppressClick = false; // a mouse drag fires no button click, so clear any stale flag here
+      }}
+      onPointerUp={(e) => {
+        const to = at(e);
+        const { from } = drag.current;
+        if (from && to && to !== from && onDrag) {
+          drag.current.suppressClick = true;
+          onDrag(from, to);
+        }
+        drag.current.from = null;
+      }}
       role="group"
       aria-label="Board squares"
     >
@@ -54,15 +81,10 @@ export function SquareOverlay({
             data-square={sq}
             aria-label={`${sq}, ${name}${isTarget ? ", legal move" : ""}`}
             aria-pressed={selected === sq}
-            onPointerDown={(e) => {
-              downOn = sq;
-              (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
+            onClick={() => {
+              if (drag.current.suppressClick) drag.current.suppressClick = false;
+              else onSquare(sq);
             }}
-            onPointerUp={() => {
-              if (downOn && downOn !== sq) onSquare(sq, "drop");
-              downOn = null;
-            }}
-            onClick={() => onSquare(sq, "click")}
             className={`relative outline-none focus-visible:z-10 focus-visible:ring-4 focus-visible:ring-[var(--focus)] focus-visible:ring-inset ${
               selected === sq ? "bg-[var(--sq-to)]" : ""
             }`}

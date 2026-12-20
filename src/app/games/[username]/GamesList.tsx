@@ -96,32 +96,28 @@ export function GamesList() {
   const doneCount = queue.rows.filter((r) => r.status === "done").length;
   useEffect(() => {
     if (!games.length) return;
-    const ids = games.map((g) => g.id);
-    void db()
+    let current = true; // ignore results for a superseded `games` list
+    const byId = new Map(games.map((g) => [g.id, g]));
+    db()
       .reviews.where("gameId")
-      .anyOf(ids)
+      .anyOf([...byId.keys()])
       .toArray()
       .then((rows) => {
+        if (!current) return;
         const m = new Map<string, number | undefined>();
         for (const r of rows) {
-          const g = games.find((x) => x.id === r.gameId);
+          const g = byId.get(r.gameId);
           if (g) m.set(r.gameId, r.review.summary[sideOf(g, username)].accuracy);
         }
         setReviewed(m);
+      })
+      .catch(() => {
+        /* IndexedDB unavailable (private mode): show games without reviewed state */
       });
+    return () => {
+      current = false;
+    };
   }, [games, username, doneCount]);
-
-  // Infinite scroll: load the next months when the sentinel comes into view.
-  const sentinel = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = sentinel.current;
-    if (!el || next === null || loading || error) return;
-    const io = new IntersectionObserver((e) => e[0].isIntersecting && loadMore(next), {
-      rootMargin: "400px",
-    });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [next, loading, error, loadMore]);
 
   const shown = useMemo(() => {
     const q = f.q.trim().toLowerCase();
@@ -137,13 +133,32 @@ export function GamesList() {
       );
     });
   }, [games, f, username]);
+  const shownCount = shown.length;
 
+  // Infinite scroll: load the next months when the sentinel comes into view.
+  const sentinel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = sentinel.current;
+    // Auto-load only while the filters show something; otherwise a filter matching nothing
+    // would page through the whole archive. The "Load older games" button still works.
+    if (!el || next === null || loading || error || shownCount === 0) return;
+    const io = new IntersectionObserver((e) => e[0].isIntersecting && loadMore(next), {
+      rootMargin: "400px",
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [next, loading, error, loadMore, shownCount]);
+
+  const queueErrors = new Map(queue.rows.map((r) => [r.gameId, r.error]));
   const queuedStatus = useMemo(
     () => new Map(queue.rows.map((r) => [r.gameId, r.status])),
     [queue.rows],
   );
   const toAnalyze = shown.filter(
-    (g) => g.rules === "chess" && !reviewed.has(g.id) && !queuedStatus.has(g.id),
+    (g) =>
+      g.rules === "chess" &&
+      !reviewed.has(g.id) &&
+      (!queuedStatus.has(g.id) || queuedStatus.get(g.id) === "error"),
   );
   const href = (g: GameSummary) =>
     `/review/${encodeURIComponent(g.id)}?u=${encodeURIComponent(username)}&t=${g.endTime}`;
@@ -164,7 +179,22 @@ export function GamesList() {
     const q = queuedStatus.get(g.id);
     if (q === "running") return <span className="text-accent">Analyzing…</span>;
     if (q === "pending") return <span className="text-fg-dim">Queued</span>;
-    if (q === "error") return <span className="text-[var(--danger)]">Failed</span>;
+    if (q === "error")
+      return (
+        <span className="relative z-10 flex items-center gap-2">
+          <span className="text-[var(--danger)]" title={queueErrors.get(g.id)}>
+            Failed
+          </span>
+          <button
+            type="button"
+            onClick={() => enqueue([g], username)}
+            className="underline underline-offset-2 hover:text-fg"
+            aria-label={`Retry analysis of game vs ${(sideOf(g, username) === "w" ? g.black : g.white).name}`}
+          >
+            Retry
+          </button>
+        </span>
+      );
     if (g.accuracies) {
       const a = sideOf(g, username) === "w" ? g.accuracies.white : g.accuracies.black;
       return (

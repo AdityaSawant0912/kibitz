@@ -144,3 +144,21 @@ test("games: filters, table view, batch queue", async ({ page }) => {
     [],
   );
 });
+
+test("queue: pause survives reload, resume finishes", async ({ page }) => {
+  test.setTimeout(300_000);
+  await mockApi(page);
+  await page.goto("/games/hikaru");
+  await page.getByLabel("Time control").selectOption("bullet");
+  await page.getByRole("button", { name: /Analyze all shown \(1\)/ }).click();
+  await page.getByRole("button", { name: "Pause batch analysis" }).click();
+  await expect(page.getByRole("link", { name: /Batch analysis: Paused/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("link", { name: /Batch analysis: Paused · 1 left/ })).toBeVisible();
+  await page.getByRole("button", { name: "Resume batch analysis" }).click();
+  await expect(page.getByRole("link", { name: /Batch analysis:/ })).toHaveCount(0, {
+    timeout: 240_000,
+  });
+  await page.getByLabel("Time control").selectOption("bullet");
+  await expect(page.getByText("✓ Reviewed")).toBeVisible();
+});

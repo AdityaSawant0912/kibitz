@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { engineSettings, useSettings } from "@/lib/settings";
 import { getOrAnalyzeEvals } from "./evals";
 import { getOrBuildReview, loadOpenings } from "./review";
-import { useQueue } from "./queue-store";
+import { QUEUE_FLAG, useQueue } from "./queue-store";
 
 export { useQueue };
 
@@ -17,6 +17,9 @@ let ac: AbortController | null = null;
 async function refresh() {
   const rows = await db().queue.orderBy("addedAt").toArray();
   useQueue.setState({ rows });
+  if (rows.some((r) => r.status === "pending" || r.status === "running"))
+    localStorage.setItem(QUEUE_FLAG, "1");
+  else localStorage.removeItem(QUEUE_FLAG);
   return rows;
 }
 
@@ -31,11 +34,22 @@ export async function restoreQueue() {
 
 export async function enqueue(games: GameSummary[], username: string) {
   const database = db();
-  const queued = new Set((await database.queue.toArray()).map((r) => r.gameId));
   const now = Date.now();
+  // Dedupe inside the transaction so a double click can't queue a game twice.
   await database.transaction("rw", database.queue, database.games, async () => {
     for (const [i, g] of games.entries()) {
-      if (g.rules !== "chess" || queued.has(g.id)) continue;
+      if (g.rules !== "chess") continue;
+      const existing = await database.queue.where("gameId").equals(g.id).first();
+      if (existing) {
+        // A failed game can be queued again (retry); anything else is already handled.
+        if (existing.status === "error")
+          await database.queue.update(existing.id!, {
+            status: "pending",
+            error: undefined,
+            addedAt: now + i,
+          });
+        continue;
+      }
       if (!(await database.games.get(g.id))) {
         try {
           const game = parsePgn(g.pgn, { source: "chesscom", id: g.id, url: g.url });
@@ -91,9 +105,12 @@ async function drain() {
   running = true;
   const database = db();
   try {
+    useQueue.setState({ error: undefined });
     const { getPool } = await import("@/lib/engine");
     const openings = await loadOpenings();
     for (;;) {
+      // Controller first, so a pause during the awaits below aborts this game.
+      ac = new AbortController();
       if (useQueue.getState().paused) break;
       const row = await database.queue
         .where("status")
@@ -103,7 +120,6 @@ async function drain() {
       if (!row) break;
       await database.queue.update(row.id!, { status: "running" });
       await refresh();
-      ac = new AbortController();
       try {
         const gameRow = await database.games.get(row.gameId);
         if (!gameRow) throw new Error("Game data missing");
@@ -136,8 +152,19 @@ async function drain() {
         await refresh();
       }
     }
+  } catch (e) {
+    // Engine/openings failed to load: stop and let the user retry via Resume.
+    useQueue.setState({ error: (e as Error).message });
+    pauseQueue();
   } finally {
     running = false;
     ac = null;
   }
+  // Resume may have been pressed while an aborted run was still unwinding (its drain() call
+  // returned early); pick the remaining rows up now.
+  if (
+    !useQueue.getState().paused &&
+    (await database.queue.where("status").equals("pending").count())
+  )
+    void drain();
 }

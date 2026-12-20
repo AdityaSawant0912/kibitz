@@ -26,3 +26,23 @@ test("settings persist and apply", async ({ page }) => {
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });
+
+test("settings import: validates, previews, then writes", async ({ page }) => {
+  await page.goto("/settings");
+  const input = page.locator('input[type="file"]');
+  await input.setInputFiles({
+    name: "bad.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{"nope":1}'),
+  });
+  await expect(page.getByText(/Import failed: not a .* export file/)).toBeVisible();
+  const good = { app: "kibitz", version: 1, games: [], reviews: [], evals: [] };
+  await input.setInputFiles({
+    name: "ok.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(good)),
+  });
+  await expect(page.getByText(/Import 0 games, 0 reviews/)).toBeVisible();
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(page.getByText("Imported 0 games and 0 reviews.")).toBeVisible();
+});

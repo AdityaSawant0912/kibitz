@@ -50,7 +50,10 @@ export default function PrivacyPage() {
         assistance during live games — it breaks chess.com&apos;s fair-play rules.
       </p>
       <ul className="mt-3 list-disc space-y-1 pl-5">
-        <li>The engine only loads on post-game pages: review, analyze and stats.</li>
+        <li>
+          The engine only loads on post-game pages (review, analyze, stats), or while a batch
+          analysis you started is running.
+        </li>
         <li>
           The browser extension does nothing while a game is in progress. Its engine code is loaded
           only after the game is confirmed over by two independent signals.

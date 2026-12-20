@@ -6,13 +6,15 @@ import { useMemo, useState } from "react";
 import { Board } from "@/components/board/Board";
 import { EnginePanel } from "@/components/analyze/EnginePanel";
 import { SquareOverlay } from "@/components/analyze/SquareOverlay";
-import { parseHeaders, parsePgn, splitPgn, validateFen } from "@/lib/core/pgn";
+import { hashString, parseHeaders, parsePgn, splitPgn, validateFen } from "@/lib/core/pgn";
 import { START_FEN } from "@/lib/core/config";
 import type { Color } from "@/lib/core/types";
 import { db } from "@/lib/db";
 import { useSettings } from "@/lib/settings";
 
 const FILES = "abcdefgh";
+const MAX_CHOICES = 200;
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const PALETTE = ["K", "Q", "R", "B", "N", "P", "k", "q", "r", "b", "n", "p"];
 const PIECE_NAMES: Record<string, string> = {
   k: "king",
@@ -90,6 +92,7 @@ export function Analyzer() {
     brush: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [total, setTotal] = useState(0);
 
   const chess = useMemo(() => replay(line, pos), [line, pos]);
   const fen = setup ? fenFromMap(setup.map, setup.turn) : chess.fen();
@@ -118,7 +121,7 @@ export function Analyzer() {
     return true;
   };
 
-  const onSquare = (sq: string, how: "click" | "drop") => {
+  const onSquare = (sq: string) => {
     if (setup) {
       const map = { ...setup.map };
       if (setup.brush === "x" || map[sq] === setup.brush) delete map[sq];
@@ -127,16 +130,21 @@ export function Analyzer() {
       return;
     }
     const piece = chess.get(sq as Square);
-    if (how === "drop" && selected) {
-      play(selected, sq);
-      setSelected(undefined);
-      return;
-    }
     if (selected && selected !== sq && targets?.has(sq as Square)) {
       play(selected, sq);
       setSelected(undefined);
     } else if (piece && piece.color === chess.turn()) setSelected(sq === selected ? undefined : sq);
     else setSelected(undefined);
+  };
+
+  const loadFile = async (f: File) => {
+    if (f.size > MAX_FILE_BYTES)
+      return setError("That file is over 5 MB. Split it into smaller PGN files.");
+    try {
+      loadText(await f.text());
+    } catch {
+      setError("Couldn't read that file.");
+    }
   };
 
   const loadText = (text: string) => {
@@ -145,7 +153,8 @@ export function Analyzer() {
     const t = text.trim();
     if (!t) return;
     try {
-      if (!t.includes("[") && !/\d\./.test(t)) {
+      // A FEN is board ranks then side to move; anything else (incl. bare SAN "e4 e5 Nf3") is PGN.
+      if (/^[pnbrqkPNBRQK1-8]+(\/[pnbrqkPNBRQK1-8]+){7}\s+[wb]\b/.test(t)) {
         const f = validateFen(t);
         setLine({ startFen: f, moves: [], headers: {} });
         setPos(0);
@@ -153,7 +162,8 @@ export function Analyzer() {
       }
       const games = splitPgn(t);
       if (games.length > 1) {
-        setChoices(games.slice(0, 200));
+        setTotal(games.length);
+        setChoices(games.slice(0, MAX_CHOICES));
         return;
       }
       loadPgn(games[0] ?? t);
@@ -184,8 +194,17 @@ export function Analyzer() {
         if (headers[side] === "?") headers[side] = side;
       for (const [k, v] of Object.entries(headers))
         if (k !== "FEN" && k !== "SetUp") c.setHeader(k, v);
-      const g = parsePgn(c.pgn());
-      await db().games.put({ id: g.id, game: g, endTime: g.endTime ?? 0, addedAt: Date.now() });
+      let g = parsePgn(c.pgn());
+      // A pasted chess.com PGN keeps its game id. If that id is already stored with different
+      // moves (the line was edited here), store this one under its own content id instead of
+      // replacing the original game.
+      const existing = await db().games.get(g.id);
+      const same =
+        existing &&
+        existing.game.plies.map((p) => p.uci).join() === g.plies.map((p) => p.uci).join();
+      if (existing && !same) g = parsePgn(c.pgn(), { id: `pgn-${hashString(c.pgn())}` });
+      if (!same)
+        await db().games.put({ id: g.id, game: g, endTime: g.endTime ?? 0, addedAt: Date.now() });
       router.push(`/review/${encodeURIComponent(g.id)}`);
     } catch (e) {
       setError((e as Error).message);
@@ -240,6 +259,11 @@ export function Analyzer() {
               selected={selected}
               targets={targets as Set<string> | undefined}
               onSquare={onSquare}
+              onDrag={(from, to) => {
+                if (setup) return;
+                play(from, to);
+                setSelected(undefined);
+              }}
             />
           </div>
 
@@ -317,7 +341,9 @@ export function Analyzer() {
                     }
                   }}
                 >
-                  Done
+                  {line.moves.length
+                    ? `Done (clears ${line.moves.length} move${line.moves.length === 1 ? "" : "s"})`
+                    : "Done"}
                 </button>
                 <button type="button" className={btn} onClick={() => setSetup(null)}>
                   Cancel
@@ -398,7 +424,7 @@ export function Analyzer() {
               onDrop={async (e) => {
                 e.preventDefault();
                 const f = e.dataTransfer.files[0];
-                if (f) loadText(await f.text());
+                if (f) await loadFile(f);
               }}
               rows={5}
               aria-label="PGN or FEN"
@@ -423,7 +449,7 @@ export function Analyzer() {
                   className="sr-only"
                   onChange={async (e) => {
                     const f = e.target.files?.[0];
-                    if (f) loadText(await f.text());
+                    if (f) await loadFile(f);
                     e.target.value = "";
                   }}
                 />
@@ -436,7 +462,10 @@ export function Analyzer() {
             )}
             {choices && (
               <div className="mt-3">
-                <p className="mb-1 text-sm text-fg-dim">{choices.length} games found — pick one:</p>
+                <p className="mb-1 text-sm text-fg-dim">
+                  {total} games found
+                  {total > MAX_CHOICES ? ` (showing the first ${MAX_CHOICES})` : ""} — pick one:
+                </p>
                 <ul className="max-h-56 divide-y divide-line overflow-y-auto rounded-[var(--radius-sm)] border border-line">
                   {choices.map((g, i) => {
                     const h = parseHeaders(g);
@@ -466,7 +495,7 @@ export function Analyzer() {
             )}
           </section>
 
-          <EnginePanel fen={fen} orientation={orientation} />
+          <EnginePanel fen={setup ? null : fen} orientation={orientation} />
 
           <section
             aria-labelledby="moves-h"

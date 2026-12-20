@@ -102,9 +102,10 @@ export function DemoBoard() {
           type="button"
           onClick={() => setPaused((p) => !p)}
           className="ml-auto rounded-[var(--radius-sm)] px-2 py-1 text-xs text-fg-faint hover:text-fg"
+          aria-label="Pause demo animation"
           aria-pressed={paused}
         >
-          {paused ? "Play" : "Pause"}
+          <span aria-hidden="true">{paused ? "Play" : "Pause"}</span>
         </button>
       </figcaption>
     </figure>

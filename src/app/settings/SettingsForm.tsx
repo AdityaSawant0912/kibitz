@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { PRESETS, type PresetId } from "@/lib/core/config";
-import { db } from "@/lib/db";
+import { APP_NAME } from "@/lib/core/app";
+import { db, type EvalsRow, type GameRow, type ReviewRow } from "@/lib/db";
 import { type BoardTheme, type Settings, type Theme, useSettings } from "@/lib/settings";
 
 const card = "rounded-[var(--radius-lg)] border border-line bg-panel p-5";
@@ -73,11 +74,65 @@ function fmtBytes(b: number) {
   return b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.round(b / 1e3)} KB`;
 }
 
+const MAX_IMPORT_BYTES = 100 * 1024 * 1024;
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+const str = (v: unknown) => typeof v === "string" && v.length > 0;
+
+/** Shape-check an export file; drops nothing silently (throws with the first bad record). */
+export function validateExport(data: unknown): {
+  games: GameRow[];
+  reviews: ReviewRow[];
+  evals: EvalsRow[];
+} {
+  if (
+    !isObj(data) ||
+    data.app !== "kibitz" ||
+    !Array.isArray(data.games) ||
+    !Array.isArray(data.reviews)
+  )
+    throw new Error(`not a ${APP_NAME} export file.`);
+  const bad = (what: string, i: number) => new Error(`${what} #${i + 1} is malformed.`);
+  data.games.forEach((g, i) => {
+    if (
+      !isObj(g) ||
+      !str(g.id) ||
+      !isObj(g.game) ||
+      !Array.isArray(g.game.plies) ||
+      !isObj(g.game.white) ||
+      !isObj(g.game.black)
+    )
+      throw bad("game", i);
+  });
+  data.reviews.forEach((r, i) => {
+    if (
+      !isObj(r) ||
+      !str(r.key) ||
+      !str(r.gameId) ||
+      !isObj(r.review) ||
+      r.review.schemaVersion !== 1 ||
+      !Array.isArray(r.review.moves) ||
+      !isObj(r.review.summary)
+    )
+      throw bad("review", i);
+  });
+  const evals = Array.isArray(data.evals) ? data.evals : [];
+  evals.forEach((e, i) => {
+    if (!isObj(e) || !str(e.key) || !str(e.gameId) || !Array.isArray(e.evals))
+      throw bad("analysis", i);
+  });
+  return {
+    games: data.games as GameRow[],
+    reviews: data.reviews as ReviewRow[],
+    evals: evals as EvalsRow[],
+  };
+}
+
 export function SettingsForm() {
   const s = useSettings();
   const [hydrated, setHydrated] = useState(false);
   const [storage, setStorage] = useState<{ usage?: number; reviews: number; games: number }>();
   const [msg, setMsg] = useState<string>();
+  const [pending, setPending] = useState<ReturnType<typeof validateExport> | null>(null);
 
   useEffect(() => {
     // zustand/persist hydrates synchronously from localStorage on the client; this only gates
@@ -120,11 +175,20 @@ export function SettingsForm() {
     a.click();
     URL.revokeObjectURL(url);
   };
-  const importAll = async (file: File) => {
+  // Import is two-step: parse + validate, show counts, then write on confirm.
+  const readImport = async (file: File) => {
     try {
-      const data = JSON.parse(await file.text());
-      if (data?.app !== "kibitz" || !Array.isArray(data.games) || !Array.isArray(data.reviews))
-        throw new Error("Not a Kibitz export file.");
+      if (file.size > MAX_IMPORT_BYTES) throw new Error("file is over 100 MB.");
+      setPending(validateExport(JSON.parse(await file.text())));
+      setMsg(undefined);
+    } catch (e) {
+      setPending(null);
+      setMsg(`Import failed: ${(e as Error).message}`);
+    }
+  };
+  const commitImport = async () => {
+    if (!pending) return;
+    try {
       const database = db();
       await database.transaction(
         "rw",
@@ -132,18 +196,21 @@ export function SettingsForm() {
         database.reviews,
         database.evals,
         async () => {
-          await database.games.bulkPut(data.games);
-          await database.reviews.bulkPut(data.reviews);
-          if (Array.isArray(data.evals)) await database.evals.bulkPut(data.evals);
+          await database.games.bulkPut(pending.games);
+          await database.reviews.bulkPut(pending.reviews);
+          await database.evals.bulkPut(pending.evals);
         },
       );
-      setMsg(`Imported ${data.games.length} games and ${data.reviews.length} reviews.`);
+      setMsg(`Imported ${pending.games.length} games and ${pending.reviews.length} reviews.`);
       await loadStorage();
     } catch (e) {
       setMsg(`Import failed: ${(e as Error).message}`);
     }
+    setPending(null);
   };
   const clearCache = async () => {
+    // Stop the batch queue first so an in-flight analysis doesn't write into cleared tables.
+    await (await import("@/lib/analysis/queue")).clearQueue();
     const database = db();
     await Promise.all([
       database.reviews.clear(),
@@ -312,7 +379,7 @@ export function SettingsForm() {
           {storage ? `${storage.games} games, ${storage.reviews} reviews` : "…"}
           {storage?.usage !== undefined && ` · ${fmtBytes(storage.usage)} used`}
           {storage?.usage !== undefined && storage.usage > 200e6 && (
-            <strong className="text-[var(--danger)]"> — consider clearing old reviews</strong>
+            <strong className="text-[var(--danger)]"> — export, then delete to free space</strong>
           )}
         </p>
         <div className="flex flex-wrap gap-2">
@@ -329,10 +396,34 @@ export function SettingsForm() {
               type="file"
               accept="application/json,.json"
               className="sr-only"
-              onChange={(e) => e.target.files?.[0] && importAll(e.target.files[0])}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = ""; // allow picking the same file again
+                if (f) void readImport(f);
+              }}
             />
           </label>
           <ConfirmButton onConfirm={clearCache}>Delete all stored data</ConfirmButton>
+          {pending && (
+            <span className="flex basis-full flex-wrap items-center gap-2 text-sm">
+              Import {pending.games.length} games, {pending.reviews.length} reviews and{" "}
+              {pending.evals.length} analyses? Existing entries with the same id are replaced.
+              <button
+                type="button"
+                onClick={commitImport}
+                className="rounded-[var(--radius-sm)] bg-accent px-3 py-1.5 font-medium text-[var(--accent-fg)]"
+              >
+                Import
+              </button>
+              <button
+                type="button"
+                onClick={() => setPending(null)}
+                className="px-2 py-1.5 text-fg-dim hover:text-fg"
+              >
+                Cancel
+              </button>
+            </span>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -376,6 +467,7 @@ function ConfirmButton({
       </button>
       <button
         type="button"
+        autoFocus // keep focus in the control when the trigger unmounts
         onClick={() => setArmed(false)}
         className="px-2 py-1.5 text-fg-dim hover:text-fg"
       >

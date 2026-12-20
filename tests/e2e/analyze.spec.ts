@@ -18,6 +18,20 @@ test("analyze: play, engine, setup, PGN chooser, full review, a11y", async ({ pa
     /4P3\/8\/PPPP1PPP\/RNBQKBNR b KQkq/,
   );
 
+  // Drag-to-move (mouse): e7 → e5 without selecting first.
+  const box = async (s: string) => (await sq(page, s).boundingBox())!;
+  const a = await box("e7");
+  const b = await box("e5");
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.getByRole("button", { name: "e5", exact: true })).toBeVisible();
+  // ...and a plain click still works right after a drag.
+  await sq(page, "g1").click();
+  await sq(page, "f3").click();
+  await expect(page.getByRole("button", { name: "Nf3", exact: true })).toBeVisible();
+
   // Engine is off until asked; then shows lines.
   const sw = page.getByRole("switch");
   await expect(sw).toHaveAttribute("aria-checked", "false");
@@ -32,13 +46,13 @@ test("analyze: play, engine, setup, PGN chooser, full review, a11y", async ({ pa
 
   // Setup editor: kings only, black to move.
   await page.getByRole("button", { name: "Set up position" }).click();
-  await page.getByRole("button", { name: "Clear" }).click();
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
   await page.getByRole("radio", { name: "White king" }).click();
   await sq(page, "g1").click();
   await page.getByRole("radio", { name: "Black king" }).click();
   await sq(page, "g8").click();
   await page.getByLabel("Side to move").selectOption("b");
-  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: /^Done/ }).click();
   await expect(page.getByRole("textbox", { name: "FEN", exact: true })).toHaveValue(
     "6k1/8/8/8/8/8/8/6K1 b - - 0 1",
   );
@@ -47,6 +61,11 @@ test("analyze: play, engine, setup, PGN chooser, full review, a11y", async ({ pa
   await page.getByLabel("PGN or FEN").fill("not a fen");
   await page.getByRole("button", { name: "Load", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: /\w/ })).toBeVisible();
+
+  // Bare SAN without move numbers is a PGN, not a FEN.
+  await page.getByLabel("PGN or FEN").fill("e4 e5 Nf3 Nc6");
+  await page.getByRole("button", { name: "Load", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Nc6", exact: true })).toBeVisible();
 
   // Two games → chooser.
   const two = `[White "Ann"]\n[Black "Bob"]\n[Result "1-0"]\n\n1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0\n\n[White "Cy"]\n[Black "Di"]\n[Result "0-1"]\n\n1. f3 e5 2. g4 Qh4# 0-1\n`;

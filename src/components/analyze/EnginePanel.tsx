@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { EngineLine } from "@/lib/core/types";
 import { winPctFromCp } from "@/lib/core/winpct";
 import { EvalBar } from "@/components/review/EvalBar";
+import { useSettings } from "@/lib/settings";
 
 type Uci = import("@/lib/engine/uci").UciEngine;
 
@@ -28,7 +29,9 @@ function lineText(fen: string, l: EngineLine): { score: string; san: string } {
   return { score, san: sans.join(" ") };
 }
 
-export function EnginePanel({ fen, orientation }: { fen: string; orientation: "w" | "b" }) {
+/** `fen` null = no valid position to search (e.g. while the setup editor is open). */
+export function EnginePanel({ fen, orientation }: { fen: string | null; orientation: "w" | "b" }) {
+  const hashMb = useSettings((s) => s.hashMb);
   const [on, setOn] = useState(false);
   const [info, setInfo] = useState<{
     fen: string;
@@ -47,22 +50,27 @@ export function EnginePanel({ fen, orientation }: { fen: string; orientation: "w
     (async () => {
       const { UciEngine, workerPort, ENGINE_URL } = await import("@/lib/engine");
       const e = new UciEngine(workerPort(ENGINE_URL));
-      await e.init({ hashMb: 32 });
+      try {
+        await e.init({ hashMb: Math.min(hashMb, 64) });
+      } catch (err) {
+        e.terminate();
+        throw err;
+      }
       if (alive) engine.current = e;
       else e.terminate();
       setEngineTick((t) => t + 1);
-    })().catch((e: Error) => setError(e.message));
+    })().catch((e: Error) => alive && setError(`Engine failed to start: ${e.message}`));
     return () => {
       alive = false;
       engine.current?.terminate();
       engine.current = null;
     };
-  }, [on]);
+  }, [on, hashMb]);
 
   // Re-search whenever the position changes (or the engine becomes ready).
   useEffect(() => {
     const e = engine.current;
-    if (!on || !e) return;
+    if (!on || !e || !fen) return;
     const ac = new AbortController();
     (async () => {
       for (const depth of DEPTHS) {
@@ -70,8 +78,8 @@ export function EnginePanel({ fen, orientation }: { fen: string; orientation: "w
         if (ac.signal.aborted) return;
         setInfo({ fen, lines: r.lines, depth: r.depth, nps: r.nps });
       }
-    })().catch(() => {
-      /* aborted by a newer position */
+    })().catch((err: Error) => {
+      if (!ac.signal.aborted) setError(`Engine stopped: ${err.message}`); // else: a newer position
     });
     return () => ac.abort();
   }, [fen, on, engineTick]);
@@ -95,6 +103,7 @@ export function EnginePanel({ fen, orientation }: { fen: string; orientation: "w
           type="button"
           role="switch"
           aria-checked={on}
+          aria-labelledby="engine-h"
           onClick={() => {
             setOn((v) => !v);
             setInfo(null);
@@ -102,7 +111,7 @@ export function EnginePanel({ fen, orientation }: { fen: string; orientation: "w
           }}
           className={`rounded-full px-4 py-1.5 text-sm font-medium ${on ? "bg-accent text-[var(--accent-fg)]" : "border border-line text-fg-dim hover:text-fg"}`}
         >
-          {on ? "Stop" : "Start"}
+          <span aria-hidden="true">{on ? "On" : "Off"}</span>
         </button>
       </div>
       <p className="mt-1 text-xs text-fg-dim">
@@ -113,7 +122,10 @@ export function EnginePanel({ fen, orientation }: { fen: string; orientation: "w
           {error}
         </p>
       )}
-      {on && (
+      {on && !fen && (
+        <p className="mt-3 text-sm text-fg-dim">Paused while you edit the position.</p>
+      )}
+      {on && fen && (
         <div className="mt-3 grid grid-cols-[18px_1fr] gap-3">
           <div className="h-28">
             <EvalBar

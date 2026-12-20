@@ -2,20 +2,21 @@
 // Global batch-queue indicator (header). Also restores the persisted queue on first load.
 import Link from "next/link";
 import { useEffect } from "react";
-import { useQueue } from "@/lib/analysis/queue-store";
+import { QUEUE_FLAG, useQueue } from "@/lib/analysis/queue-store";
 
-// The queue module (Dexie, analysis) loads after first paint, not in every page's initial JS.
-const queue = () => import("@/lib/analysis/queue");
 import { applyAppearance, useSettings } from "@/lib/settings";
 
+// The queue module (Dexie, analysis) loads only when a queue exists, never in initial JS.
+const queue = () => import("@/lib/analysis/queue");
+
 export function QueueIndicator() {
-  const { rows, paused, current } = useQueue();
+  const { rows, paused, current, error } = useQueue();
   const theme = useSettings((s) => s.theme);
   const board = useSettings((s) => s.board);
   const animations = useSettings((s) => s.animations);
 
   useEffect(() => {
-    void queue().then((q) => q.restoreQueue());
+    if (localStorage.getItem(QUEUE_FLAG)) void queue().then((q) => q.restoreQueue());
   }, []);
   useEffect(() => {
     applyAppearance({ theme, board, animations });
@@ -36,10 +37,16 @@ export function QueueIndicator() {
         className="font-mono tabular-nums text-fg-dim hover:text-fg"
       >
         <span className="sr-only">Batch analysis: </span>
-        {paused ? "Paused" : `Analyzing ${pct}%`} · {left} left
+        {error ? "Stopped" : paused ? "Paused" : `Analyzing ${pct}%`} · {left} left
       </Link>
+      {error && (
+        <span role="alert" className="max-w-48 truncate text-[var(--danger)]" title={error}>
+          {error}
+        </span>
+      )}
       <button
         type="button"
+        aria-label={paused ? "Resume batch analysis" : "Pause batch analysis"}
         onClick={() => void queue().then((q) => (paused ? q.resumeQueue() : q.pauseQueue()))}
         className="rounded-full px-2 py-0.5 text-fg-dim hover:bg-panel-2 hover:text-fg"
       >
