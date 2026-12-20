@@ -16,7 +16,10 @@ export interface BookResult {
 
 export function matchBook(game: ParsedGame, index: OpeningIndex | null): BookResult {
   const bookPlies = game.plies.map(() => false);
-  if (!index) return { bookPlies, eco: game.eco };
+  // Custom start (FEN setup, Chess960): no book at all, so no "left book" marker either.
+  const standard =
+    epdOf(game.initialFen) === "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -";
+  if (!index || !standard) return { bookPlies, eco: game.eco };
   let eco: string | undefined;
   let name: string | undefined;
   let left: number | undefined;

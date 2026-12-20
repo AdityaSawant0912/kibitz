@@ -3,7 +3,7 @@
 // no requests. Spec §9.2 guarantees 1–3; enforced by tests/ext/*.test.ts and scripts/check-ext-bundle.ts.
 import { startDetector } from "./detector";
 
-export const EXTENSION_NAME = "Kibitz for chess.com";
+export { EXTENSION_NAME } from "../../../src/lib/core/app";
 
 /** Indirection so tests can assert this is never called while a game is in progress. */
 export const loaders = {
@@ -16,7 +16,7 @@ export function main(root: Document = document) {
   // Runs for the page's lifetime (SPA navigation reuses it), so the cleanup is not kept.
   return startDetector({
     root,
-    onGameOver: async ({ id, result }) => {
+    onGameOver: async ({ id, kind, result }) => {
       const [{ scrapePgn, players }, { loadPrefs }, { showToast }] = await Promise.all([
         loaders.afterGame(),
         loaders.prefs(),
@@ -28,7 +28,7 @@ export function main(root: Document = document) {
         chrome.runtime
           .sendMessage({
             type: "open-review",
-            gameId: id,
+            gameId: kind === "daily" ? `daily-${id}` : id, // same id space as the app
             players: names,
             pgn: scrapePgn(root, result) ?? undefined,
           })

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Kibitz for chess.com",
-  "short_name": "Kibitz",
+  "name": "%EXTENSION_NAME%",
+  "short_name": "%APP_NAME%",
   "version": "0.0.0",
   "description": "Opens a free, in-browser review of your chess.com game when it ends. Does nothing during live games.",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
@@ -16,6 +16,6 @@
     }
   ],
   "options_ui": { "page": "options.html", "open_in_tab": true },
-  "action": { "default_title": "Kibitz for chess.com" },
+  "action": { "default_title": "%EXTENSION_NAME%" },
   "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'self'" }
 }

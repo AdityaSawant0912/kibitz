@@ -52,3 +52,21 @@ Scaling is near-linear up to ~4 workers, then flattens (hash is per worker; posi
 
 - Defaults kept: Standard = depth 16, MultiPV 2, Hash 16 MB, pool `clamp(hc − 1, 1, 8)`. Targets are met without tuning.
 - Watchdog: 15 s per position (`DEFAULT_TIMEOUT_MS`, applied by `analyzeGame`); degraded evals are shown but not cached.
+
+## Lighthouse (Phase 8, 2026-12-19)
+
+Lighthouse 12, local production build (`pnpm build && pnpm start`), headless Chromium.
+
+| Page       | Desktop perf / a11y / BP / SEO | Mobile perf / a11y / BP / SEO |
+| ---------- | ------------------------------ | ----------------------------- |
+| `/`        | 100 / 100 / 100 / 100          | 88 / 100 / 100 / 100          |
+| `/games`   | 100 / 100 / 100 / 100          | 89 / 100 / 100 / 100          |
+| `/analyze` | 100 / 100 / 100 / 100          | 87 / 100 / 100 / 100          |
+| `/stats`   | 100 / 100 / 100 / 100          | 89 / 100 / 100 / 100          |
+| `/privacy` | —                              | 90 / 100 / 100 / 100          |
+
+- No engine, worker or WASM request on any of these pages: Stockfish loads only when analysis
+  starts. Charts are hand-written SVG (no chart library).
+- Mobile performance is held below 90 by simulated LCP (slow 4G + 4× CPU) over ~225 KB of
+  framework JS (React + Next runtime); observed LCP is 0.7 s and CLS 0. Only the body font is
+  preloaded now (headings and mono swap in), which took the landing from 85 to 88.

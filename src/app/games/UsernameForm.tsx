@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { normalizeUsername } from "@/lib/chesscom/normalize";
 
 const LAST_USER = "kibitz.lastUser";
@@ -16,11 +16,12 @@ export function UsernameForm({
   base?: "/games" | "/stats";
 }) {
   const router = useRouter();
-  const [value, setValue] = useState("");
+  // Uncontrolled: text typed before hydration (slow devices) must survive it.
+  const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     const last = localStorage.getItem(LAST_USER);
-    if (last) setValue(last); // eslint-disable-line react-hooks/set-state-in-effect -- restore once after mount
+    if (last && input.current && !input.current.value) input.current.value = last;
   }, []);
   const pad = size === "lg" ? "px-4 py-3 text-base" : "px-3 py-2";
   return (
@@ -29,7 +30,7 @@ export function UsernameForm({
       onSubmit={(e) => {
         e.preventDefault();
         try {
-          const u = normalizeUsername(value);
+          const u = normalizeUsername(input.current?.value ?? "");
           localStorage.setItem(LAST_USER, u);
           router.push(`${base}/${u}`);
         } catch (err) {
@@ -43,12 +44,9 @@ export function UsernameForm({
       <div className="flex flex-col gap-2 sm:flex-row">
         <input
           id="username"
-          value={value}
+          ref={input}
           autoFocus={autoFocus}
-          onChange={(e) => {
-            setValue(e.target.value);
-            setError(null);
-          }}
+          onChange={() => setError(null)}
           placeholder="e.g. hikaru"
           className={`min-w-0 flex-1 rounded-[var(--radius-sm)] border border-line bg-panel placeholder:text-fg-faint ${pad}`}
           autoComplete="off"

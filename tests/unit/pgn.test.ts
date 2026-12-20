@@ -184,3 +184,20 @@ describe("review regressions (phase 1)", () => {
     expect(() => parsePgn("é".repeat(600_000))).toThrow(/too large/);
   });
 });
+
+test("book: custom start position has no book and no left-book marker", async () => {
+  const { matchBook } = await import("@/lib/core/book");
+  const { parsePgn } = await import("@/lib/core/pgn");
+  const g = parsePgn('[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]\n\n1. e4 Kd7 *');
+  const r = matchBook(g, {});
+  expect(r.leftBookAtPly).toBeUndefined();
+  expect(r.bookPlies.every((b) => !b)).toBe(true);
+});
+
+test("game url: only chess.com game links are kept from [Link]", async () => {
+  const { parsePgn } = await import("@/lib/core/pgn");
+  const evil = parsePgn('[Link "https://evil.example/game/live/1"]\n\n1. e4 *');
+  expect(evil.url).toBeUndefined();
+  const ok = parsePgn('[Link "https://www.chess.com/game/live/123"]\n\n1. e4 *');
+  expect(ok.url).toBe("https://www.chess.com/game/live/123");
+});

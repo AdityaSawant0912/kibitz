@@ -10,9 +10,15 @@ const display = Space_Grotesk({
   variable: "--font-display-src",
   subsets: ["latin"],
   display: "swap",
+  preload: false, // headings only; swaps in. Body (Inter) is the LCP text and stays preloaded.
 });
 const body = Inter({ variable: "--font-body-src", subsets: ["latin"], display: "swap" });
-const mono = JetBrains_Mono({ variable: "--font-mono-src", subsets: ["latin"], display: "swap" });
+const mono = JetBrains_Mono({
+  variable: "--font-mono-src",
+  subsets: ["latin"],
+  display: "swap",
+  preload: false, // small labels and numbers only
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://kibitz.adityasawant.dev"),

@@ -244,7 +244,8 @@ export function parsePgn(
   return {
     id: opts.id ?? ccId ?? `pgn-${hashString(normalized)}`,
     source: ccId && source === "pgn" ? "chesscom" : source,
-    url: opts.url ?? (link?.startsWith("http") ? link : undefined),
+    // Only real chess.com game links: the review page labels this "chess.com ↗".
+    url: opts.url ?? (parseGameUrl(link) ? link : undefined),
     white: { name: headers.White || "White", rating: rating(headers.WhiteElo) },
     black: { name: headers.Black || "Black", rating: rating(headers.BlackElo) },
     result,

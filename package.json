@@ -20,7 +20,8 @@
     "test:coverage": "vitest run --coverage",
     "ext:build": "node extension/build.ts",
     "ext:check": "node extension/build.ts && node scripts/check-ext-bundle.ts && tsc -p extension --noEmit",
-    "ext:zip": "node extension/build.ts && node scripts/check-ext-bundle.ts && node scripts/zip-ext.ts"
+    "ext:zip": "node extension/build.ts && node scripts/check-ext-bundle.ts && node scripts/zip-ext.ts",
+    "audit:licenses": "node scripts/licenses.ts"
   },
   "engines": {
     "node": ">=24"

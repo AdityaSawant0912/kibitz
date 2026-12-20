@@ -78,6 +78,7 @@ export function dbArchiveCache(d: () => KibitzDb = db, now: () => number = Date.
     async set(url, data, ttlMs) {
       try {
         await d().archives.put({ url, data, expiresAt: now() + ttlMs });
+        await d().archives.where("expiresAt").below(now()).delete(); // keep the cache bounded
       } catch {
         /* ignore */
       }

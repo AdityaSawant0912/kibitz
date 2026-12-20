@@ -5,6 +5,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
+import { APP_NAME, EXTENSION_NAME } from "../src/lib/core/app.ts";
 import { validAppUrl } from "./src/messages.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -40,10 +41,15 @@ for (const [name, entry] of Object.entries(entries)) {
     },
   });
 }
-const manifest = JSON.parse(readFileSync(resolve(here, "manifest.json"), "utf8"));
+// Product name comes only from src/lib/core/app.ts (APP_NAME rule).
+const named = (file: string) =>
+  readFileSync(resolve(here, file), "utf8")
+    .replaceAll("%EXTENSION_NAME%", EXTENSION_NAME)
+    .replaceAll("%APP_NAME%", APP_NAME);
+const manifest = JSON.parse(named("manifest.json"));
 manifest.version = JSON.parse(readFileSync(resolve(here, "../package.json"), "utf8")).version;
 writeFileSync(resolve(out, "manifest.json"), JSON.stringify(manifest, null, 2));
-cpSync(resolve(here, "src/options/options.html"), resolve(out, "options.html"));
+writeFileSync(resolve(out, "options.html"), named("src/options/options.html"));
 mkdirSync(resolve(out, "icons"), { recursive: true });
 cpSync(resolve(here, "public/icons"), resolve(out, "icons"), { recursive: true });
 console.log(`extension built → ${out} (app ${appUrl})`);

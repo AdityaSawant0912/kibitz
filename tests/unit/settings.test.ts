@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { engineSettings, sanitize } from "@/lib/settings";
+import { DEFAULTS, engineSettings, mergeStored, sanitize } from "@/lib/settings";
 
 test("sanitize rejects bad stored values", () => {
   const s = sanitize({
@@ -26,4 +26,13 @@ test("engineSettings never throws on unknown preset", () => {
   expect(
     engineSettings({ preset: "custom", customDepth: 10, customMovetimeMs: 500, multipv: 3 }),
   ).toEqual({ movetimeMs: 500, multipv: 3 });
+});
+
+test("engine memory budget: ≤ 8 workers × ≤ 64 MB hash", () => {
+  expect(sanitize({ poolSize: 16, hashMb: 256 })).toMatchObject({ poolSize: 8, hashMb: 64 });
+});
+
+test("rehydrated settings are sanitized too (old, larger limits)", () => {
+  const merged = mergeStored({ poolSize: 16, hashMb: 256 }, { ...DEFAULTS });
+  expect(merged).toMatchObject({ poolSize: 8, hashMb: 64 });
 });
