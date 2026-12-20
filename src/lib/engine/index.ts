@@ -10,13 +10,16 @@ export { ENGINE_PACKAGE_VERSION };
 
 let pool: EnginePool | null = null;
 
-export function getPool(size?: number): EnginePool {
+export function getPool(size?: number, hashMb?: number): EnginePool {
+  const want = size ?? defaultPoolSize();
+  // Hash is fixed per worker at init: rebuild an idle pool when it changes.
+  if (pool && hashMb !== undefined && hashMb !== pool.hashMb && !pool.busy) {
+    pool.terminate();
+    pool = null;
+  }
   if (!pool)
-    pool = new EnginePool({
-      size: size ?? defaultPoolSize(),
-      createPort: () => workerPort(ENGINE_URL),
-    });
-  else if (size && size !== pool.size) pool.resize(size);
+    pool = new EnginePool({ size: want, hashMb, createPort: () => workerPort(ENGINE_URL) });
+  else if (want !== pool.size && !pool.busy) pool.resize(want);
   return pool;
 }
 

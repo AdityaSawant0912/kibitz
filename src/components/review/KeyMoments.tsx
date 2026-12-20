@@ -1,5 +1,5 @@
 import type { KeyMoment, MoveReview } from "@/lib/core/types";
-import { LabelGlyph } from "@/components/labels/LabelGlyph";
+import { LABEL_META, LabelGlyph } from "@/components/labels/LabelGlyph";
 import { moveNo } from "./format";
 
 const KIND: Record<KeyMoment["kind"], string> = {
@@ -34,7 +34,7 @@ export function KeyMoments({
               aria-current={active || undefined}
               className={`flex w-full items-center gap-3 rounded-[var(--radius-sm)] px-3 py-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-[var(--focus)] ${active ? "bg-panel-2 ring-1 ring-[var(--accent)]" : "hover:bg-panel-2"}`}
             >
-              <LabelGlyph label={m.label} size={20} />
+              <LabelGlyph label={m.label} size={20} title={LABEL_META[m.label].name} />
               <span className="font-mono tabular-nums">
                 {moveNo(k.ply)} {m.san}
               </span>

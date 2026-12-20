@@ -10,6 +10,7 @@ import type { EngineSettings, GameReview, ParsedGame, PositionEval } from "@/lib
 import { db } from "@/lib/db";
 import { getOrAnalyzeEvals } from "./evals";
 import { getOrBuildReview, loadOpenings } from "./review";
+import { useSettings } from "@/lib/settings";
 
 export type SessionStatus = "loading" | "analyzing" | "done" | "cancelled" | "error";
 
@@ -79,6 +80,12 @@ export function useReviewSession(
   useEffect(() => {
     const ac = new AbortController();
     acRef.current = ac;
+    // A newer run (gameId/settings change, restart, unmount) supersedes this one: it must not
+    // write state any more. A user Cancel aborts without superseding → status "cancelled".
+    let superseded = false;
+    const update: typeof setState = (v) => {
+      if (!superseded) setState(v);
+    };
     const database = db();
     // Batch progress into one render per frame (avoid a render storm per position).
     let pending: PositionEval[] = [];
@@ -87,7 +94,8 @@ export function useReviewSession(
       raf = 0;
       const batch = pending;
       pending = [];
-      setState((s) => {
+      if (ac.signal.aborted) return;
+      update((s) => {
         const evals = s.evals.slice();
         for (const pe of batch) evals[pe.ply] = pe;
         return { ...s, evals, progress: { ...s.progress, done: evals.filter(Boolean).length } };
@@ -95,49 +103,63 @@ export function useReviewSession(
     };
 
     (async () => {
-      setState({ status: "loading", evals: [], progress: { done: 0, total: 0, startedAt: 0 } });
+      update({ status: "loading", evals: [], progress: { done: 0, total: 0, startedAt: 0 } });
       const game = await loadGame(gameId, user, endTime, ac.signal);
+      if (ac.signal.aborted) return;
       const total = game.plies.length + 1;
-      setState((s) => ({ ...s, game, progress: { done: 0, total, startedAt: Date.now() } }));
+      update((s) => ({ ...s, game, progress: { done: 0, total, startedAt: Date.now() } }));
       const openings = loadOpenings();
 
-      // 1) cached review for these settings + classifier → done, no engine.
+      // 1) cached review for these settings + classifier (with its evals) → done, no engine.
       const reviews = await database.reviews.where("gameId").equals(gameId).toArray();
       const rHit = await cachedBySuffix(reviews, `|${settingsKey}|c${CLASSIFIER_VERSION}`);
+      // Evals row shares the review key minus its "|c<version>" suffix (bar + arrows need it).
+      const rEvals = rHit
+        ? await database.evals.get(rHit.key.slice(0, rHit.key.lastIndexOf("|")))
+        : undefined;
+      if (ac.signal.aborted) return;
+      if (rHit && rEvals?.evals.length === total) {
+        update((s) => ({
+          ...s,
+          status: "done",
+          review: rHit.review,
+          evals: rEvals.evals,
+          progress: { ...s.progress, done: total },
+        }));
+        return;
+      }
       // 2) cached evals → re-classify, no engine.
-      const evalRows = rHit ? [] : await database.evals.where("gameId").equals(gameId).toArray();
+      const evalRows = await database.evals.where("gameId").equals(gameId).toArray();
       const eHit = await cachedBySuffix(
         evalRows.filter((r) => r.evals.length === total),
         `|${settingsKey}`,
       );
+      if (ac.signal.aborted) return;
 
       let evals: PositionEval[];
       let engineName: string;
-      if (rHit) {
-        // Evals row shares the review key minus its "|c<version>" suffix (bar + arrows need it).
-        const evalRow = await database.evals.get(rHit.key.slice(0, rHit.key.lastIndexOf("|")));
-        setState((s) => ({
-          ...s,
-          status: "done",
-          review: rHit.review,
-          evals: evalRow?.evals ?? s.evals,
-          progress: { ...s.progress, done: total },
-        }));
-        return;
-      } else if (eHit) {
+      if (eHit) {
         evals = eHit.evals;
         engineName = eHit.key.split("|")[1];
       } else {
-        setState((s) => ({ ...s, status: "analyzing" }));
+        update((s) => ({ ...s, status: "analyzing" }));
         const { getPool } = await import("@/lib/engine");
-        const res = await getOrAnalyzeEvals(database, getPool(), game, settings, {
-          signal: ac.signal,
-          focus: focusRef.current ? () => focusRef.current!() : undefined,
-          onProgress: (_d, _t, pe) => {
-            pending.push(pe);
-            raf ||= requestAnimationFrame(flush);
+        const prefs = useSettings.getState();
+        const res = await getOrAnalyzeEvals(
+          database,
+          getPool(prefs.poolSize || undefined, prefs.hashMb),
+          game,
+          settings,
+          {
+            signal: ac.signal,
+            focus: focusRef.current ? () => focusRef.current!() : undefined,
+            onProgress: (_d, _t, pe) => {
+              if (ac.signal.aborted) return;
+              pending.push(pe);
+              raf ||= requestAnimationFrame(flush);
+            },
           },
-        });
+        );
         evals = res.evals;
         engineName = res.engineName;
       }
@@ -151,7 +173,7 @@ export function useReviewSession(
         await openings,
       );
       if (ac.signal.aborted) return;
-      setState((s) => ({
+      update((s) => ({
         ...s,
         status: "done",
         evals,
@@ -160,13 +182,14 @@ export function useReviewSession(
       }));
     })().catch((e: Error) => {
       if (ac.signal.aborted || e.name === "AbortError") {
-        setState((s) => (s.status === "done" ? s : { ...s, status: "cancelled" }));
+        update((s) => (s.status === "done" ? s : { ...s, status: "cancelled" }));
         return;
       }
-      setState((s) => ({ ...s, status: "error", error: e.message }));
+      update((s) => ({ ...s, status: "error", error: e.message }));
     });
 
     return () => {
+      superseded = true;
       ac.abort();
       cancelAnimationFrame(raf);
     };

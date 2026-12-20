@@ -52,6 +52,8 @@ test("games list → review: progressive analysis, labels, keyboard, a11y", asyn
   await expect(page.getByRole("img", { name: /Position after 1\. / })).toBeVisible();
   await page.getByRole("tab", { name: "Moves" }).click();
   await expect(page.locator('[aria-current="true"]')).toHaveCount(1);
+  // (Home/End switch tabs while a tab has focus — ARIA tabs pattern — so move focus off it.)
+  await page.getByRole("heading", { level: 1 }).focus();
   await page.keyboard.press("End");
   await page.keyboard.press("Home");
   await expect(page.getByRole("img", { name: /Starting position/ })).toBeVisible();
@@ -95,3 +97,29 @@ for (const theme of ["dark", "light"] as const) {
     }
   });
 }
+
+test("cancel → resume, focus kept, error state", async ({ page }) => {
+  test.setTimeout(240_000);
+  await mockApi(page);
+  await page.goto(`/review/${gameId}?u=hikaru&t=${firstChess.end_time}`);
+  await page.getByRole("button", { name: "Cancel" }).click({ timeout: 30_000 });
+  const resume = page.getByRole("button", { name: /Analysis stopped · Resume/ });
+  await expect(resume).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  await resume.click();
+  await expect(page.getByRole("img", { name: /accuracy: \d/ })).toHaveCount(2, {
+    timeout: 200_000,
+  });
+
+  // Space at the end doesn't leave autoplay armed.
+  await page.keyboard.press("End");
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("button", { name: "Play / pause (Space)" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+
+  // Unknown game, no player hint → friendly error.
+  await page.goto("/review/does-not-exist");
+  await expect(page.getByRole("heading", { name: /Couldn.t open this game/ })).toBeVisible();
+});

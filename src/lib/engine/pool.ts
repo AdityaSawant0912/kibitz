@@ -65,6 +65,10 @@ export class EnginePool {
     return this.opts.size;
   }
 
+  get hashMb() {
+    return this.opts.hashMb;
+  }
+
   /** Live worker count (for leak tests). */
   get workerCount() {
     return this.slots.length;

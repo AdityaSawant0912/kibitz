@@ -37,6 +37,7 @@ export const MoveList = memo(function MoveList({
         type="button"
         onClick={() => onSelect(ply + 1)}
         aria-current={active || undefined}
+        tabIndex={active || (current === 0 && ply === 0) ? 0 : -1}
         title={tip}
         aria-label={`${p.san}${m ? `, ${LABEL_META[m.label].name}` : ""}`}
         className={`flex w-full items-center gap-1.5 rounded-[var(--radius-sm)] px-2 py-1 text-left font-mono text-sm tabular-nums transition-colors duration-[var(--dur-fast)] focus-visible:outline-2 focus-visible:outline-[var(--focus)] ${

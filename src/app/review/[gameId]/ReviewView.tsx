@@ -14,6 +14,7 @@ import { Summary } from "@/components/review/Summary";
 import { TimeChart } from "@/components/review/TimeChart";
 import { evalText, fmtClock, moveNo, whiteWin } from "@/components/review/format";
 import { useReviewSession } from "@/lib/analysis/session";
+import { engineSettings, useSettings } from "@/lib/settings";
 import type { Color, ParsedGame } from "@/lib/core/types";
 
 type Tab = "summary" | "moves" | "moments" | "time";
@@ -45,7 +46,12 @@ export function ReviewView() {
     posRef.current = pos;
   }, [pos]);
   const focus = useCallback(() => posRef.current, []);
-  const s = useReviewSession(gameId, { user, endTime, focus });
+  const prefs = useSettings();
+  const settings = engineSettings(prefs);
+  const s = useReviewSession(gameId, { user, endTime, focus, settings });
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  /** Controls that unmount on activation hand focus to the page heading. */
+  const refocus = () => setTimeout(() => headingRef.current?.focus(), 0);
   const { game, review } = s;
   const n = game?.plies.length ?? 0;
 
@@ -62,9 +68,12 @@ export function ReviewView() {
   // Autoplay
   useEffect(() => {
     if (!isPlaying) return;
-    const t = setTimeout(() => go(pos + 1), 900);
+    const t = setTimeout(() => {
+      go(pos + 1);
+      if (pos + 1 >= n) setPlaying(false); // stop at the end so ← doesn't resume
+    }, 900);
     return () => clearTimeout(t);
-  }, [isPlaying, pos, go]);
+  }, [isPlaying, pos, n, go]);
 
   // Keyboard (spec R22)
   useEffect(() => {
@@ -84,7 +93,7 @@ export function ReviewView() {
         Home: () => go(0),
         End: () => go(n),
         f: () => setFlipped(orientation === "w"),
-        " ": () => setPlaying((p) => !(p && posRef.current < n)),
+        " ": () => setPlaying((p) => (posRef.current < n ? !p : false)),
         j: () => {
           const next = moments.find((m) => m > posRef.current);
           if (next !== undefined) go(next);
@@ -118,14 +127,19 @@ export function ReviewView() {
   if (s.status === "error")
     return (
       <main className="mx-auto max-w-xl flex-1 p-8">
-        <h1 className="font-display mb-2 text-2xl font-bold">Couldn&apos;t open this game</h1>
+        <h1 ref={headingRef} tabIndex={-1} className="font-display mb-2 text-2xl font-bold">
+          Couldn&apos;t open this game
+        </h1>
         <p role="alert" className="mb-4 text-fg-dim">
           {s.error}
         </p>
         <div className="flex gap-3">
           <button
             type="button"
-            onClick={s.restart}
+            onClick={() => {
+              s.restart();
+              refocus();
+            }}
             className="rounded-[var(--radius-sm)] bg-accent px-4 py-2 font-medium text-[var(--accent-fg)]"
           >
             Try again
@@ -200,7 +214,11 @@ export function ReviewView() {
     <main className="mx-auto w-full max-w-[1400px] flex-1 p-3 sm:p-4 lg:p-6">
       <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="font-display text-xl font-bold sm:text-2xl">
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            className="font-display text-xl font-bold outline-none sm:text-2xl"
+          >
             {game.white.name} <span className="text-fg-faint">vs</span> {game.black.name}
             <span className="ml-3 font-mono text-base text-fg-dim">
               {game.result === "*" ? "" : game.result}
@@ -230,12 +248,32 @@ export function ReviewView() {
             )}
           </p>
         </div>
-        <div aria-live="polite">
-          {s.status === "analyzing" && <ProgressPill {...s.progress} onCancel={s.cancel} />}
+        <div>
+          <p role="status" className="sr-only">
+            {s.status === "analyzing"
+              ? "Analysing game"
+              : s.status === "done"
+                ? "Analysis complete"
+                : s.status === "cancelled"
+                  ? "Analysis stopped"
+                  : ""}
+          </p>
+          {s.status === "analyzing" && (
+            <ProgressPill
+              {...s.progress}
+              onCancel={() => {
+                s.cancel();
+                refocus();
+              }}
+            />
+          )}
           {s.status === "cancelled" && (
             <button
               type="button"
-              onClick={s.restart}
+              onClick={() => {
+                s.restart();
+                refocus();
+              }}
               className="rounded-full border border-line bg-panel px-4 py-1.5 text-sm hover:bg-panel-2"
             >
               Analysis stopped · Resume
@@ -265,6 +303,7 @@ export function ReviewView() {
               <Board
                 fen={fen}
                 orientation={orientation}
+                coordinates={prefs.coordinates}
                 lastMove={uciSquares(ply?.uci)}
                 arrows={arrows}
                 badge={move && ply ? { square: ply.uci.slice(2, 4), label: move.label } : undefined}
@@ -297,7 +336,7 @@ export function ReviewView() {
               type="button"
               className={navBtn}
               onClick={() => setPlaying(!isPlaying)}
-              aria-label={isPlaying ? "Pause (Space)" : "Play (Space)"}
+              aria-label="Play / pause (Space)"
               aria-pressed={isPlaying}
             >
               {isPlaying ? "❚❚" : "▶"}
@@ -388,11 +427,16 @@ export function ReviewView() {
                 tabIndex={tab === t.id ? 0 : -1}
                 onClick={() => setTab(t.id)}
                 onKeyDown={(e) => {
-                  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                  const idx: Record<string, number> = {
+                    ArrowRight: (i + 1) % TABS.length,
+                    ArrowLeft: (i + TABS.length - 1) % TABS.length,
+                    Home: 0,
+                    End: TABS.length - 1,
+                  };
+                  if (!(e.key in idx)) return;
                   e.preventDefault();
                   e.stopPropagation();
-                  const next =
-                    TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
+                  const next = TABS[idx[e.key]];
                   setTab(next.id);
                   document.getElementById(`tab-${next.id}`)?.focus();
                 }}
@@ -402,18 +446,22 @@ export function ReviewView() {
               </button>
             ))}
           </div>
-          <div
-            role="tabpanel"
-            id={`panel-${tab}`}
-            aria-labelledby={`tab-${tab}`}
-            className="min-h-0 flex-1 overflow-y-auto p-4 min-[1100px]:max-h-[calc(var(--board-w)+6rem)]"
-          >
-            {tab === "summary" && <Summary review={review} game={game} />}
-            {tab === "moves" && (
-              <MoveList plies={game.plies} moves={review?.moves} current={pos} onSelect={go} />
-            )}
-            {tab === "moments" &&
-              (review ? (
+          {TABS.map((t) => (
+            <div
+              key={t.id}
+              role="tabpanel"
+              id={`panel-${t.id}`}
+              aria-labelledby={`tab-${t.id}`}
+              hidden={tab !== t.id}
+              className="min-h-0 flex-1 overflow-y-auto p-4 min-[1100px]:max-h-[calc(var(--board-w)+6rem)]"
+            >
+              {tab !== t.id ? null : t.id === "summary" ? (
+                <Summary review={review} game={game} />
+              ) : t.id === "moves" ? (
+                <MoveList plies={game.plies} moves={review?.moves} current={pos} onSelect={go} />
+              ) : !review ? (
+                <p className="text-sm text-fg-dim">Available when analysis finishes.</p>
+              ) : t.id === "moments" ? (
                 <KeyMoments
                   moments={review.keyMoments}
                   moves={review.moves}
@@ -421,15 +469,10 @@ export function ReviewView() {
                   onSelect={go}
                 />
               ) : (
-                <p className="text-sm text-fg-dim">Available when analysis finishes.</p>
-              ))}
-            {tab === "time" &&
-              (review ? (
                 <TimeChart moves={review.moves} onSelect={go} />
-              ) : (
-                <p className="text-sm text-fg-dim">Available when analysis finishes.</p>
-              ))}
-          </div>
+              )}
+            </div>
+          ))}
         </section>
       </div>
 

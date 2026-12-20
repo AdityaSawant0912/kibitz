@@ -25,6 +25,7 @@ export function ProgressPill({
       <div
         role="progressbar"
         aria-label="Analysis progress"
+        aria-valuetext={`${done} of ${total} positions`}
         aria-valuenow={pct}
         aria-valuemin={0}
         aria-valuemax={100}
@@ -35,7 +36,7 @@ export function ProgressPill({
           style={{ width: `${pct}%` }}
         />
       </div>
-      <span className="font-mono text-xs tabular-nums text-fg-dim" aria-live="polite">
+      <span className="font-mono text-xs tabular-nums text-fg-dim" aria-hidden="true">
         {done}/{total}
         {eta !== undefined && ` · ~${eta}s`}
       </span>

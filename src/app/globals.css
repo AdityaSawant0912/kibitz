@@ -8,6 +8,8 @@
   --color-line: var(--line);
   --color-fg: var(--fg);
   --color-fg-dim: var(--fg-dim);
+  --color-fg-faint: var(--fg-faint);
+  --color-line-strong: var(--line-strong);
   --color-accent: var(--accent);
   --font-display: var(--font-display-src);
   --font-sans: var(--font-body-src);

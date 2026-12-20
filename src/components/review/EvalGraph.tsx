@@ -92,7 +92,7 @@ export function EvalGraph({
         {bands.map((b) => (
           <span
             key={b.ph}
-            className="pointer-events-none absolute top-1 font-mono text-[10px] tracking-wide text-[var(--fg-faint)] uppercase"
+            className="pointer-events-none absolute top-1 font-mono text-[10px] tracking-wide text-[var(--fg-dim)] uppercase"
             style={{ left: `calc(${(b.from / n) * 100}% + 6px)` }}
           >
             {b.to - b.from > n * 0.2 ? b.ph : ""}
