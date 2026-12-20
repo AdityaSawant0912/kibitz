@@ -205,3 +205,15 @@ test("opened by the extension: archive never shows the game → review from the 
   });
   await expect(page.getByText("Ann").first()).toBeVisible();
 });
+
+test("opened by the extension with an unknown username: fails at once, no 2-minute wait", async ({
+  page,
+}) => {
+  await page.route("https://api.chess.com/**", (route) =>
+    route.fulfill({ status: 404, json: {}, headers: { "access-control-allow-origin": "*" } }),
+  );
+  await page.goto(`/review/${gameId}?src=ext&u=nobody_here_1`);
+  await expect(page.getByRole("heading", { name: /Couldn.t open this game/ })).toBeVisible({
+    timeout: 10_000,
+  });
+});

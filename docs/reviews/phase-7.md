@@ -32,4 +32,14 @@ bundle check; `EXT_APP_URL=https://evil.example/path` fails the build.
 
 ## Re-review
 
-(pending)
+Same reviewer, `git diff 6c4ea13..fc6a174`: all fixes verified, verdict **`ok.`** (0 P0, 0 P1).
+Its follow-ups, all fixed:
+
+| ID   | Sev | Finding                                                       | Fix                                                                                       |
+| ---- | --- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| 7-20 | P2  | `checkVisibility()` ignored `visibility:hidden` / `opacity:0` | `{ visibilityProperty: true, opacityProperty: true }` (jsdom lacks it: covered by review) |
+| 7-21 | P3  | unknown username waited 2 min before failing                  | `not-found` / `invalid-username` rethrown; e2e asserts the error within 10 s              |
+| 7-22 | P3  | first try could make 4 requests                               | `maxMonths: 2` on every extension try                                                     |
+| 7-23 | P3  | `~dom` review written but read by route id, so never reused   | cached rows read by `game.id`                                                             |
+| 7-24 | P3  | 20 KB content.js ceiling unverified                           | built size 5.6 KB                                                                         |
+| 7-25 | ❓  | `ticked` set by the final clock update at game end            | intended: the clock signal is one of three, and a finished game still needs a second one  |

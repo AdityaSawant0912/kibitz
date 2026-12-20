@@ -30,8 +30,10 @@ export interface Signals {
 export function readSignals(root: ParentNode): Omit<Signals, "clocksIdle"> {
   const r = q(root, "resultRow")?.textContent?.trim() ?? "";
   const modal = q(root, "gameOverModal");
-  // A pre-rendered, hidden panel is not a signal (checkVisibility: Chrome 105+).
-  const shown = !!modal && (modal.checkVisibility?.() ?? true);
+  // A pre-rendered, hidden panel is not a signal (checkVisibility: Chrome 121+ for these options).
+  const shown =
+    !!modal &&
+    (modal.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) ?? true);
   return { modal: shown, result: RESULT_RE.test(r) ? r : null };
 }
 

@@ -2,7 +2,7 @@
 // Review page data flow: game (Dexie → chess.com) → evals (cache → engine, progressive) → review.
 // Cached reviews/evals are found by gameId + settings without spawning the engine.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { chesscom } from "@/lib/chesscom";
+import { chesscom, ChesscomError } from "@/lib/chesscom";
 import { CLASSIFIER_VERSION, DEFAULT_MULTIPV, PRESETS } from "@/lib/core/config";
 import { evalSettingsHash } from "@/lib/core/keys";
 import { parsePgn } from "@/lib/core/pgn";
@@ -55,16 +55,18 @@ async function loadGame(
   if (row) return row.game;
   if (!user) throw new Error("This game isn't saved on this device. Open it from your games list.");
   // Opened by the extension right after the game ended: the public archive can lag, so keep
-  // looking (fresh, recent months only: ≤ 3 requests a try). A failed try (429, offline) is
+  // looking (fresh, last two months only: ≤ 3 requests a try). A failed try (429, offline) is
   // just another miss; the move-list fallback below still applies.
   const attempt = (opts: Parameters<typeof chesscom.findGame>[2]) =>
     ext
       ? chesscom.findGame(user, id, opts, signal).catch((e: unknown) => {
-          if (signal?.aborted) throw e;
+          // Waiting can't fix a bad username; only network trouble and rate limits are misses.
+          const bad = e instanceof ChesscomError && /not-found|invalid-username/.test(e.code);
+          if (signal?.aborted || bad) throw e;
           return null;
         })
       : chesscom.findGame(user, id, opts, signal);
-  let summary = await attempt({ endTime, fresh: !!ext });
+  let summary = await attempt({ endTime, fresh: !!ext, maxMonths: ext ? 2 : undefined });
   for (let i = 0; !summary && ext && i < EXT_RETRY_MS.length; i++) {
     ext.onWaiting?.(i + 1);
     await sleep(EXT_RETRY_MS[i], signal);
@@ -173,7 +175,8 @@ export function useReviewSession(
       const openings = loadOpenings();
 
       // 1) cached review for these settings + classifier (with its evals) → done, no engine.
-      const reviews = await database.reviews.where("gameId").equals(gameId).toArray();
+      // game.id, not the route id: a move-list fallback game is cached as "<id>~dom".
+      const reviews = await database.reviews.where("gameId").equals(game.id).toArray();
       const rHit = await cachedBySuffix(reviews, `|${settingsKey}|c${CLASSIFIER_VERSION}`);
       // Evals row shares the review key minus its "|c<version>" suffix (bar + arrows need it).
       const rEvals = rHit
@@ -191,7 +194,7 @@ export function useReviewSession(
         return;
       }
       // 2) cached evals → re-classify, no engine.
-      const evalRows = await database.evals.where("gameId").equals(gameId).toArray();
+      const evalRows = await database.evals.where("gameId").equals(game.id).toArray();
       const eHit = await cachedBySuffix(
         evalRows.filter((r) => r.evals.length === total),
         `|${settingsKey}`,
