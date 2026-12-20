@@ -41,10 +41,10 @@ pnpm ext:zip                   # build + check + extension/kibitz-extension.zip
 
 ## Permissions
 
-| Permission                | Why                                                                         |
-| ------------------------- | --------------------------------------------------------------------------- |
-| `storage`                 | Your options (username, mode, app address).                                 |
-| `https://www.chess.com/*` | Run the game-over detector on game pages (`/game/live/*`, `/game/daily/*`). |
+| Permission                | Why                                                                                                                                                                                                        |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storage`                 | Your options (username, mode, app address).                                                                                                                                                                |
+| `https://www.chess.com/*` | Run the game-over detector. It is injected on every chess.com page because games start on `/play/online` and the URL changes to the game without a page load; it does nothing until the URL has a game id. |
 
 No `tabs` permission (opening a tab needs none), no access to other sites, no remote code, no
 analytics.

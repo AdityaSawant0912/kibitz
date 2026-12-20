@@ -8,7 +8,9 @@ export const CLOCK_IDLE_MS = 3000;
 const TIME_RE = /^\d+:\d{2}(:\d{2})?(\.\d)?$/;
 
 /** Game id from a chess.com game URL, or null if this isn't a single-game page. */
-export function gameIdFromUrl(href: string): { id: string; kind: "live" | "daily" } | null {
+export type GameKind = "live" | "daily" | "unknown";
+
+export function gameIdFromUrl(href: string): { id: string; kind: GameKind } | null {
   let u: URL;
   try {
     u = new URL(href);
@@ -16,8 +18,15 @@ export function gameIdFromUrl(href: string): { id: string; kind: "live" | "daily
     return null;
   }
   if (u.hostname !== "www.chess.com") return null;
-  const m = u.pathname.match(/^\/game\/(live|daily)\/(\d{1,20})\/?$/);
-  return m ? { id: m[2], kind: m[1] as "live" | "daily" } : null;
+  // chess.com uses several shapes: /game/live/<id>, /live/game/<id>, /game/daily/<id>,
+  // /daily/game/<id>, and /game/<id> while playing (kind unknown from the URL).
+  const p = u.pathname;
+  const m =
+    p.match(/^\/game\/(live|daily)\/(\d{1,20})\/?$/) ??
+    p.match(/^\/(live|daily)\/game\/(\d{1,20})\/?$/);
+  if (m) return { id: m[2], kind: m[1] as "live" | "daily" };
+  const bare = p.match(/^\/game\/(\d{1,20})\/?$/);
+  return bare ? { id: bare[1], kind: "unknown" } : null;
 }
 
 export interface Signals {
@@ -69,7 +78,7 @@ export class ClockWatch {
 
 export interface DetectorOptions {
   root?: Document;
-  onGameOver: (info: { id: string; kind: "live" | "daily"; result: string | null }) => void;
+  onGameOver: (info: { id: string; kind: GameKind; result: string | null }) => void;
   now?: () => number;
   /** Polling interval for the clock signal and SPA URL changes. */
   intervalMs?: number;
