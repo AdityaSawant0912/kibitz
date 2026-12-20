@@ -8,7 +8,10 @@ let openings: Promise<OpeningIndex | null> | undefined;
 /** Lazy-load the EPD opening index once per session (≈ 0.7 MB, immutable). */
 export function loadOpenings(fetchImpl: typeof fetch = fetch): Promise<OpeningIndex | null> {
   openings ??= fetchImpl("/data/openings.json")
-    .then((r) => (r.ok ? (r.json() as Promise<OpeningIndex>) : null))
+    .then((r) => {
+      if (!r.ok) throw new Error(`openings ${r.status}`);
+      return r.json() as Promise<OpeningIndex>;
+    })
     .catch(() => {
       openings = undefined; // retry next time; review still works without book
       return null;
@@ -33,7 +36,8 @@ export async function getOrBuildReview(
   if (hit) return hit.review;
   const [name, version = ""] = engineName.split("@");
   const review = buildReview({ game, evals, engine: { name, version }, settings, openings: index });
-  if (!evals.some((e) => e.degraded)) {
+  // Without the opening index the review lacks book labels: show it, don't cache it.
+  if (index && !evals.some((e) => e.degraded)) {
     await database.reviews.put({ key, gameId: game.id, review, createdAt: review.createdAt });
   }
   return review;

@@ -188,18 +188,21 @@ export function buildReview({
     const losses = mine
       .filter((m) => !excluded.has(m.ply))
       .map((m) => {
+        if (m.bestMoveUci === m.uci) return 0; // same noise clamp as accuracy
         const s = color === "w" ? 1 : -1;
         const b = clampCp(positionCp(evals[m.ply]) * s);
         const a = clampCp(positionCp(evals[m.ply + 1]) * s);
         return Math.max(0, b - a);
       });
-    const accuracy = aggregateAccuracy(forAcc(mine)) ?? 100;
+    // No scored moves (empty game, or only forced / trailing-resign moves): no number, not 100.
+    const accuracy = losses.length ? aggregateAccuracy(forAcc(mine)) : undefined;
     return {
       accuracy,
       accuracyByPhase: byPhase,
-      acpl: losses.length ? losses.reduce((s, v) => s + v, 0) / losses.length : 0,
+      acpl: losses.length ? losses.reduce((s, v) => s + v, 0) / losses.length : undefined,
       counts,
-      estimatedRating: mine.length >= 5 ? estimateRating(accuracy) : undefined,
+      estimatedRating:
+        accuracy !== undefined && losses.length >= 5 ? estimateRating(accuracy) : undefined,
     };
   };
 
@@ -233,7 +236,7 @@ function timeSpent(game: ParsedGame, i: number): number | undefined {
   const prevOwn = game.plies[i - 2]?.clockMs;
   if (cur === undefined) return undefined;
   const inc = Number(game.timeControl?.split("+")[1] ?? 0) * 1000;
-  if (prevOwn === undefined) return i < 2 ? 0 : undefined;
+  if (prevOwn === undefined) return undefined; // no baseline clock for a side's first move
   return Math.max(0, prevOwn - cur + (Number.isFinite(inc) ? inc : 0));
 }
 

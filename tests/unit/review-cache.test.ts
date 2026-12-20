@@ -13,8 +13,9 @@ test("re-classifies from cached evals once per classifier version, no engine", a
   const { evals } = JSON.parse(fixture("evals", "opera-game.json"));
   const spy = vi.spyOn(core, "buildReview");
   const s = { depth: 14, multipv: 2 };
-  const a = await getOrBuildReview(database, game, evals, "SF@19.0.2", s, null);
-  const b = await getOrBuildReview(database, game, evals, "SF@19.0.2", s, null);
+  const idx = {};
+  const a = await getOrBuildReview(database, game, evals, "SF@19.0.2", s, idx);
+  const b = await getOrBuildReview(database, game, evals, "SF@19.0.2", s, idx);
   expect(b).toEqual(a);
   expect(spy).toHaveBeenCalledTimes(1);
   // an older classifier version's row is ignored (different key) → lazy recompute
@@ -25,7 +26,23 @@ test("re-classifies from cached evals once per classifier version, no engine", a
     review: a,
     createdAt: 0,
   });
-  await getOrBuildReview(database, game, evals, "SF@19.0.2", s, null);
+  await getOrBuildReview(database, game, evals, "SF@19.0.2", s, idx);
   expect(spy).toHaveBeenCalledTimes(2);
   expect(a.engine).toMatchObject({ name: "SF", version: "19.0.2" });
+});
+
+test("review without the opening index is not cached", async () => {
+  const database = new KibitzDb(`t-${Math.random()}`);
+  const game = parsePgn(fixture("pgn", "scholars-mate.pgn"));
+  const { evals } = JSON.parse(fixture("evals", "scholars-mate.json"));
+  await getOrBuildReview(database, game, evals, "SF@19.0.2", { depth: 14, multipv: 2 }, null);
+  expect(await database.reviews.count()).toBe(0);
+});
+
+test("loadOpenings retries after a non-OK response", async () => {
+  const { loadOpenings } = await import("@/lib/analysis/review");
+  const bad = vi.fn(async () => new Response("", { status: 500 }));
+  expect(await loadOpenings(bad as unknown as typeof fetch)).toBeNull();
+  const good = vi.fn(async () => Response.json({ x: 0 }));
+  expect(await loadOpenings(good as unknown as typeof fetch)).toEqual({ x: 0 });
 });

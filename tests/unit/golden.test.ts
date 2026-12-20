@@ -99,7 +99,7 @@ describe.each(Object.entries(GOLDEN))("golden %s", (name, g) => {
     if (g.phases) expect(r.phaseBoundaries).toEqual(g.phases);
     if (g.better) {
       const o = g.better === "w" ? "b" : "w";
-      expect(r.summary[g.better].accuracy).toBeGreaterThan(r.summary[o].accuracy);
+      expect(r.summary[g.better].accuracy!).toBeGreaterThan(r.summary[o].accuracy!);
     }
     for (const c of ["w", "b"] as const) {
       const s = r.summary[c];
@@ -121,4 +121,22 @@ test("no brilliant/great/miss inflation across golden set", () => {
   expect(share("brilliant")).toBeLessThan(0.01);
   expect(share("great")).toBeLessThan(0.05);
   expect(share("miss")).toBeLessThan(0.02);
+});
+
+test("side with no scored moves gets no accuracy / ACPL / rating", () => {
+  const game = parsePgn(fixture("pgn", "fools-mate.pgn"));
+  const { evals } = JSON.parse(fixture("evals", "fools-mate.json"));
+  // Drop to one move: Black has nothing scored.
+  const one = { ...game, plies: game.plies.slice(0, 1) };
+  const r = buildReview({
+    game: one,
+    evals: evals.slice(0, 2),
+    engine: { name: "SF", version: "g" },
+    settings: { depth: 14, multipv: 2 },
+    now: 0,
+  });
+  expect(r.summary.b.accuracy).toBeUndefined();
+  expect(r.summary.b.acpl).toBeUndefined();
+  expect(r.summary.b.estimatedRating).toBeUndefined();
+  expect(r.summary.w.accuracy).toBeDefined();
 });

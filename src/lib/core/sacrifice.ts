@@ -62,8 +62,9 @@ export function isSacrifice(
 ): boolean {
   const p = materialLoss(fenBefore, played, color);
   if (p.loss < CONFIG.BRILLIANT_MIN_SAC || p.piecesLost < 1) return false;
+  // Without an alternative line we can't tell a sacrifice from unavoidable loss: say no.
   return (
-    !alternative?.length ||
+    !!alternative?.length &&
     materialLoss(fenBefore, alternative, color).loss < CONFIG.BRILLIANT_MIN_SAC
   );
 }

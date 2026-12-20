@@ -101,3 +101,15 @@ describe("special labels", () => {
     expect(c({ epBest: 1, epAfter: 1 })).toBe("best");
   });
 });
+
+describe("sacrifice needs an alternative", async () => {
+  const { isSacrifice } = await import("@/lib/core/sacrifice");
+  // White queen takes a defended pawn: Qxd5 exd5 loses the queen.
+  const fen = "4k3/8/4p3/3p4/8/8/8/3QK3 w - - 0 1";
+  test("no alternative → not a sacrifice", () => {
+    expect(isSacrifice(fen, ["d1d5", "e6d5"], undefined, "w")).toBe(false);
+  });
+  test("alternative loses nothing → sacrifice", () => {
+    expect(isSacrifice(fen, ["d1d5", "e6d5"], ["e1e2"], "w")).toBe(true);
+  });
+});

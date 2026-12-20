@@ -39,3 +39,16 @@ describe("divider", () => {
     expect(d.middlegameStartPly).toBe(1);
   });
 });
+
+describe("book cap", async () => {
+  const { matchBook, epdOf } = await import("@/lib/core/book");
+  const { parsePgn } = await import("@/lib/core/pgn");
+  const { CONFIG } = await import("@/lib/core/config");
+  test("still in book at the cap → leftBookAtPly undefined", () => {
+    const game = parsePgn("1. Nf3 Nf6 2. Ng1 Ng8 ".repeat(9) + "*");
+    const index = Object.fromEntries(game.plies.map((p) => [epdOf(p.fenAfter), 0 as const]));
+    const r = matchBook(game, index);
+    expect(r.leftBookAtPly).toBeUndefined();
+    expect(r.bookPlies.filter(Boolean)).toHaveLength(CONFIG.BOOK_MAX_PLY);
+  });
+});

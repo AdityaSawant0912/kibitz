@@ -61,7 +61,7 @@ test.runIf(enabled)("calibrate vs chess.com accuracies", { timeout: 3_600_000 },
     rows.push({
       id: g.id,
       tc: g.timeClass,
-      ours: [r.summary.w.accuracy, r.summary.b.accuracy],
+      ours: [r.summary.w.accuracy ?? 0, r.summary.b.accuracy ?? 0],
       theirs: [g.accuracies!.white, g.accuracies!.black],
       plies: game.plies.length,
     });

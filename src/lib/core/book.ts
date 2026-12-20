@@ -21,7 +21,8 @@ export function matchBook(game: ParsedGame, index: OpeningIndex | null): BookRes
   let name: string | undefined;
   let left: number | undefined;
   for (const p of game.plies) {
-    const hit = p.index < CONFIG.BOOK_MAX_PLY ? index[epdOf(p.fenAfter)] : undefined;
+    if (p.index >= CONFIG.BOOK_MAX_PLY) break; // cap reached while still in book: never "left"
+    const hit = index[epdOf(p.fenAfter)];
     if (hit === undefined) {
       left = p.index;
       break;
