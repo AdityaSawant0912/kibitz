@@ -1,22 +1,134 @@
-/* Design tokens. Placeholder set; full system lands in Phase 4 (spec §8.7). */
+/*
+ * Design tokens (spec §8.7) — "chess lab": editorial, instrument-like, dark by default.
+ * Every colour in the app comes from here. Light theme: [data-theme="light"] on <html>.
+ */
 :root {
-  --bg: #0b0f17;
-  --panel: #121826;
-  --panel-2: #1a2233;
-  --line: #263046;
-  --fg: #e6eaf2;
-  --fg-dim: #8b95a8;
-  --accent: #b8f53d;
+  /* surfaces */
+  --bg: #0a0e15;
+  --panel: #111723;
+  --panel-2: #182030;
+  --line: #243049;
+  --line-strong: #34425f;
+  /* text */
+  --fg: #e8ecf4;
+  --fg-dim: #95a0b5;
+  --fg-faint: #67728a;
+  /* signature accent (electric lime) */
+  --accent: #c2f54a;
+  --accent-fg: #0a0e15;
+  --focus: #c2f54a;
+  --danger: #ff6b6b;
+
+  /* eval bar / graph */
+  --eval-white: #eef1f6;
+  --eval-black: #1b2232;
+  --graph-line: #c2f54a;
+
+  /* board themes (default slate) */
+  --sq-light: #c9d3e3;
+  --sq-dark: #6c7d9c;
+  --sq-coord-light: #6c7d9c;
+  --sq-coord-dark: #c9d3e3;
+  --sq-from: rgb(194 245 74 / 0.35);
+  --sq-to: rgb(194 245 74 / 0.5);
+  --arrow-best: rgb(91 191 74 / 0.85);
+  --arrow-alt: rgb(76 141 255 / 0.75);
+
+  /* move labels — paired with distinct glyph shapes (never colour alone) */
+  --label-brilliant: #22c7bf;
+  --label-great: #4c8dff;
+  --label-best: #5cbf4b;
+  --label-excellent: #8fcf6a;
+  --label-good: #96a891;
+  --label-book: #c9a37a;
+  --label-inaccuracy: #f1c443;
+  --label-mistake: #f29544;
+  --label-miss: #ff6a4d;
+  --label-blunder: #eb4d4b;
+  --label-forced: #8792a8;
+  --label-glyph: #0a0e15;
+
+  /* phases */
+  --phase-opening: rgb(201 163 122 / 0.08);
+  --phase-middlegame: rgb(76 141 255 / 0.06);
+  --phase-endgame: rgb(34 199 191 / 0.07);
+
+  /* scale */
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 16px;
+  --shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 8px 24px rgb(0 0 0 / 0.35);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 120ms;
+  --dur: 220ms;
+  --dur-slow: 420ms;
+
   color-scheme: dark;
 }
 
 :root[data-theme="light"] {
-  --bg: #f6f7f9;
+  --bg: #f4f5f7;
   --panel: #ffffff;
-  --panel-2: #eef0f4;
-  --line: #d7dbe3;
-  --fg: #101521;
-  --fg-dim: #566074;
-  --accent: #4d7c0f;
+  --panel-2: #eceff4;
+  --line: #d6dbe4;
+  --line-strong: #b9c1cf;
+  --fg: #0f1520;
+  --fg-dim: #4f5a6e;
+  --fg-faint: #7a8496;
+  --accent: #4b7a0c;
+  --accent-fg: #ffffff;
+  --focus: #3d6a00;
+  --danger: #c62828;
+  --eval-white: #ffffff;
+  --eval-black: #2a3142;
+  --graph-line: #4b7a0c;
+  --sq-from: rgb(140 200 20 / 0.35);
+  --sq-to: rgb(140 200 20 / 0.5);
+  --label-brilliant: #0f9a93;
+  --label-great: #2f6fe0;
+  --label-best: #3e9a2f;
+  --label-excellent: #5d9c3b;
+  --label-good: #6c7d67;
+  --label-book: #9a7148;
+  --label-inaccuracy: #b98a06;
+  --label-mistake: #c8691a;
+  --label-miss: #d8452a;
+  --label-blunder: #c62828;
+  --label-forced: #667085;
+  --label-glyph: #ffffff;
+  --shadow: 0 1px 2px rgb(15 21 32 / 0.06), 0 8px 24px rgb(15 21 32 / 0.08);
   color-scheme: light;
+}
+
+/* Board themes (spec §8.7: classic wood, slate, green, mono). Slate is the default above. */
+[data-board="wood"] {
+  --sq-light: #ecd3a8;
+  --sq-dark: #b58459;
+  --sq-coord-light: #b58459;
+  --sq-coord-dark: #ecd3a8;
+}
+[data-board="green"] {
+  --sq-light: #e6ecd2;
+  --sq-dark: #6f9461;
+  --sq-coord-light: #6f9461;
+  --sq-coord-dark: #e6ecd2;
+}
+[data-board="mono"] {
+  --sq-light: #d9d9d9;
+  --sq-dark: #8a8a8a;
+  --sq-coord-light: #8a8a8a;
+  --sq-coord-dark: #d9d9d9;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur: 0ms;
+    --dur-slow: 0ms;
+  }
+}
+:root[data-motion="off"] {
+  --dur-fast: 0ms;
+  --dur: 0ms;
+  --dur-slow: 0ms;
 }
