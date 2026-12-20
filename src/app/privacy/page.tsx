@@ -55,8 +55,15 @@ export default function PrivacyPage() {
           analysis you started is running.
         </li>
         <li>
-          The browser extension does nothing while a game is in progress. Its engine code is loaded
-          only after the game is confirmed over by two independent signals.
+          The browser extension contains no chess engine. While a game is in progress it only
+          watches for the end of the game, and it acts only after two independent signals agree the
+          game is over.
+        </li>
+        <li>
+          The extension stores two options in your browser (your chess.com username, if you enter
+          it, and whether to ask before opening a review). It sends nothing anywhere: opening a
+          review puts the game id and the players&apos; usernames in the new tab&apos;s address, and
+          the move list in the part of the address browsers never send to servers.
         </li>
         <li>It never reads the board of a live game.</li>
       </ul>
