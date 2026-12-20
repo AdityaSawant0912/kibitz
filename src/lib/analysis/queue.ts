@@ -1,21 +1,15 @@
 "use client";
 // Batch analysis queue (spec §8.3): one game at a time using the whole pool; state lives in
 // IndexedDB (`queue` table) so it survives reloads; pause/resume; global indicator via zustand.
-import { create } from "zustand";
 import { parsePgn } from "@/lib/core/pgn";
 import type { GameSummary } from "@/lib/core/types";
-import { db, type QueueRow } from "@/lib/db";
+import { db } from "@/lib/db";
 import { engineSettings, useSettings } from "@/lib/settings";
 import { getOrAnalyzeEvals } from "./evals";
 import { getOrBuildReview, loadOpenings } from "./review";
+import { useQueue } from "./queue-store";
 
-interface QueueState {
-  rows: QueueRow[];
-  paused: boolean;
-  current?: { gameId: string; done: number; total: number };
-}
-
-export const useQueue = create<QueueState>(() => ({ rows: [], paused: false }));
+export { useQueue };
 
 let running = false;
 let ac: AbortController | null = null;

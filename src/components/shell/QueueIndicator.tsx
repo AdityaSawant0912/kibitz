@@ -2,7 +2,10 @@
 // Global batch-queue indicator (header). Also restores the persisted queue on first load.
 import Link from "next/link";
 import { useEffect } from "react";
-import { pauseQueue, restoreQueue, resumeQueue, useQueue } from "@/lib/analysis/queue";
+import { useQueue } from "@/lib/analysis/queue-store";
+
+// The queue module (Dexie, analysis) loads after first paint, not in every page's initial JS.
+const queue = () => import("@/lib/analysis/queue");
 import { applyAppearance, useSettings } from "@/lib/settings";
 
 export function QueueIndicator() {
@@ -12,7 +15,7 @@ export function QueueIndicator() {
   const animations = useSettings((s) => s.animations);
 
   useEffect(() => {
-    void restoreQueue();
+    void queue().then((q) => q.restoreQueue());
   }, []);
   useEffect(() => {
     applyAppearance({ theme, board, animations });
@@ -37,7 +40,7 @@ export function QueueIndicator() {
       </Link>
       <button
         type="button"
-        onClick={paused ? resumeQueue : pauseQueue}
+        onClick={() => void queue().then((q) => (paused ? q.resumeQueue() : q.pauseQueue()))}
         className="rounded-full px-2 py-0.5 text-fg-dim hover:bg-panel-2 hover:text-fg"
       >
         {paused ? "Resume" : "Pause"}

@@ -44,3 +44,5 @@ One line each: decision — why.
 - Piece movement isn't animated (pieces re-render per position). The eval bar, accuracy bars and label badge are animated, all through duration tokens that drop to 0 under `prefers-reduced-motion`.
 - Viewport screenshots come from Playwright (`tests/e2e/review.spec.ts`), because the test browser (Brave) window can't be resized from automation. Manual checks run in Brave.
 - Pool size and hash changes apply lazily via `EnginePool.configure()` at the next run; workers already spawned keep their hash until respawned. Avoids tearing down a pool another caller is about to use.
+- Batch-queue UI state lives in `queue-store.ts` (zustand only); the header indicator dynamic-imports `queue.ts` (Dexie + analysis). Keeps Dexie out of every page's initial JS (privacy page 224 → 176 KB gz). Engine code is never in a marketing page's initial bundle.
+- Analyze: always promotes to a queen on board input (under-promotion via PGN paste); variations (S) deferred to the backlog.
