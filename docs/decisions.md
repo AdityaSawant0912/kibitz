@@ -24,3 +24,14 @@ One line each: decision — why.
 - Per-phase accuracy uses whole-game volatility weights restricted to the phase's moves — Lichess recomputes windows per slice; global weights keep a phase's quiet/volatile character consistent with the full-game number.
 - CSP is report-only and still allows `'unsafe-inline'` scripts (Next.js inline bootstrap); nonce-based enforcement is Phase 8.
 - After a stop mid-iteration, PV2 may be one depth shallower than PV1; we keep the last info per multipv (spec §6.2 says "final depth"). Fine for the PV2-gap heuristics.
+- Classifier tuning before first release (no reviews cached anywhere yet, so `CLASSIFIER_VERSION` stays 1). From golden fixtures + 30-game calibration:
+  - **Great = only move that changes the likely result** (gap ≥ 0.20 EP _and_ PV2 falls into a worse outcome bucket: win/draw/loss at 0.70/0.30). A bare 0.15 gap fired on ~8 % of moves in won endgames; chess.com-style Great is rarer.
+  - **Never Great**: recaptures/taking the piece that just moved there, and promotions — obvious moves.
+  - **Sacrifice is relative**: the played line must lose ≥ 2 points including a piece _and_ the best alternative must not lose ≥ 2 too. Stops "brilliant" when a piece falls whatever you play (escaping a check fork) and for damage-control exchanges.
+  - **Brilliant "not already winning"** is judged on PV2 (what you get without the sac), not on the sac's own eval — the Greek gift is +6.7 _because_ of the sacrifice.
+  - **Engine's own move never loses EP**: if the played move equals PV1, EP after is clamped to ≥ EP best (depth/hash noise otherwise labelled the best move an inaccuracy).
+  - Turning-point key moments need |ΔEP| ≥ 0.10.
+- `keyMoments` lives in `review.ts` (one small function); a separate `keymoments.ts` added no value.
+- Calibration is a Vitest file (`tests/engine/calibrate.test.ts`, `pnpm calibrate`) rather than `scripts/calibrate.ts`: it reuses the engine test harness (child-process Stockfish port) and TS path aliases without a second runner.
+- Calibration player defaults to a public account (`hikaru`) because the owner's chess.com username is not recorded in the repo; `CAL_USER=<name> pnpm calibrate` re-runs it for anyone.
+- Golden evals are depth 14 (not the Standard 16) to keep regeneration fast; labels are asserted on the frozen evals, so depth doesn't affect test determinism.

@@ -23,8 +23,7 @@ export const CONFIG = Object.freeze({
   BRILLIANT_MIN_PLY: 8,
 
   // §7.3 great
-  GREAT_GAP: 0.15,
-  GREAT_RECAPTURE_GAP: 0.25,
+  GREAT_GAP: 0.2,
   GREAT_MAX_EP_BEFORE: 0.95,
   LOSING_MAX: 0.35,
   EQUAL_MIN: 0.45,
@@ -54,6 +53,7 @@ export const CONFIG = Object.freeze({
 
   // §7.7 key moments
   KEY_SWING_MIN: 0.2,
+  KEY_TURN_MIN: 0.1,
   KEY_MAX: 8,
 
   // §7.6 estimated rating: accuracy → Elo, monotone piecewise linear. Rough heuristic.
