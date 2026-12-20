@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Board, slidesFor, type Slide } from "@/components/board/Board";
 import { EnginePanel } from "@/components/analyze/EnginePanel";
-import { piecesOf, SquareOverlay } from "@/components/analyze/SquareOverlay";
+import { piecesOf, PromotionPicker, SquareOverlay } from "@/components/analyze/SquareOverlay";
 import { hashString, parseHeaders, parsePgn, splitPgn, validateFen } from "@/lib/core/pgn";
 import { START_FEN } from "@/lib/core/config";
 import type { Color } from "@/lib/core/types";
@@ -71,6 +71,8 @@ export function Analyzer() {
   const [selected, setSelected] = useState<string>();
   const [slides, setSlides] = useState<Slide[]>([]);
   const [dragging, setDragging] = useState<string>();
+  /** A promotion waiting for its piece choice. */
+  const [promo, setPromo] = useState<{ from: string; to: string; dropped: boolean }>();
   const [input, setInput] = useState("");
   const [error, setError] = useState<string>();
   const [choices, setChoices] = useState<string[] | null>(null);
@@ -95,15 +97,15 @@ export function Analyzer() {
   );
 
   /** `dropped`: the piece was dragged there, so it lands without sliding. */
-  const play = (from: string, to: string, dropped = false) => {
+  const play = (from: string, to: string, dropped = false, promotion?: string) => {
     const c = replay(line, pos);
-    let mv;
-    try {
-      // ponytail: always promote to a queen; under-promotion via PGN paste.
-      mv = c.move({ from, to, promotion: "q" });
-    } catch {
+    const legal = c.moves({ square: from as Square, verbose: true }).find((m) => m.to === to);
+    if (!legal) return false;
+    if (legal.promotion && !promotion) {
+      setPromo({ from, to, dropped }); // ask which piece first
       return false;
     }
+    const mv = c.move({ from, to, promotion });
     // Playing a new move from the middle of the line drops the old continuation.
     setLine({ ...line, moves: [...line.moves.slice(0, pos), mv.san] });
     setPos(pos + 1);
@@ -273,6 +275,16 @@ export function Analyzer() {
                 setSelected(undefined);
               }}
             />
+            {promo && (
+              <PromotionPicker
+                color={chess.turn()}
+                onPick={(p) => {
+                  play(promo.from, promo.to, promo.dropped, p);
+                  setPromo(undefined);
+                }}
+                onCancel={() => setPromo(undefined)}
+              />
+            )}
           </div>
 
           {setup ? (

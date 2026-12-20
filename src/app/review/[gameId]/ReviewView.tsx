@@ -7,8 +7,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chess, type Square } from "chess.js";
 import { Board, slidesFor, type Arrow, type Slide } from "@/components/board/Board";
 import { EnginePanel } from "@/components/analyze/EnginePanel";
-import { piecesOf, SquareOverlay } from "@/components/analyze/SquareOverlay";
+import { piecesOf, PromotionPicker, SquareOverlay } from "@/components/analyze/SquareOverlay";
 import { toPgn } from "@/lib/core/pgn";
+import { track } from "@/lib/analytics";
 import { LABEL_META, LabelGlyph } from "@/components/labels/LabelGlyph";
 import { EvalBar } from "@/components/review/EvalBar";
 import { EvalGraph } from "@/components/review/EvalGraph";
@@ -128,6 +129,8 @@ export function ReviewView() {
   /** A piece drag happened: the board's swipe-to-step must ignore that pointer. */
   const dragged = useRef(false);
   const [copied, setCopied] = useState<"pgn" | "fen">();
+  /** A promotion waiting for its piece choice. */
+  const [promo, setPromo] = useState<{ from: string; to: string; dropped: boolean }>();
 
   const userIsBlack = !!user && game?.black.name.toLowerCase() === user.toLowerCase();
   const orientation: Color = (flipped ?? userIsBlack) ? "b" : "w";
@@ -303,13 +306,12 @@ export function ReviewView() {
     ? new Set(live.moves({ square: selected as Square, verbose: true }).map((m) => m.to as string))
     : undefined;
   /** Your move on the board: follows the game (or your line) if it matches, else branches. */
-  const play = (from: string, to: string, dropped: boolean) => {
-    let mv;
-    try {
-      mv = new Chess(fen).move({ from, to, promotion: "q" });
-    } catch {
-      return; // illegal: ignore
-    }
+  const play = (from: string, to: string, dropped: boolean, promotion?: string) => {
+    const c = new Chess(fen);
+    const legal = c.moves({ square: from as Square, verbose: true }).find((m) => m.to === to);
+    if (!legal) return; // illegal: ignore
+    if (legal.promotion && !promotion) return setPromo({ from, to, dropped }); // ask first
+    const mv = c.move({ from, to, promotion });
     setSelected(undefined);
     if (!vari && game.plies[pos]?.san === mv.san) {
       go(pos + 1);
@@ -321,6 +323,7 @@ export function ReviewView() {
       if (dropped) setSlides([]);
       return;
     }
+    if (!vari) track("line.start", { ply: pos });
     const moves = vari ? [...vari.moves.slice(0, vari.at), mv.san] : [mv.san];
     setVari({ base: vari?.base ?? pos, moves, at: moves.length });
     setSlides(dropped ? [] : slidesFor(mv.from + mv.to, mv.san));
@@ -337,6 +340,7 @@ export function ReviewView() {
     try {
       await navigator.clipboard.writeText(what === "pgn" ? toPgn(game) : fen);
       setCopied(what);
+      track(`${what}.copy`, { page: "review" });
       setTimeout(() => setCopied(undefined), 1500);
     } catch {
       // clipboard blocked (permissions / insecure context): nothing to do
@@ -452,6 +456,7 @@ export function ReviewView() {
                 type="button"
                 onClick={() => {
                   s.reanalyze();
+                  track("review.reanalyze");
                   refocus();
                 }}
                 className="rounded-full border border-line bg-panel px-3 py-1 text-fg hover:bg-panel-2"
@@ -540,6 +545,16 @@ export function ReviewView() {
                 onDragEnd={() => setDragging(undefined)}
                 onDrag={(from, to) => play(from, to, true)}
               />
+              {promo && (
+                <PromotionPicker
+                  color={live.turn()}
+                  onPick={(p) => {
+                    play(promo.from, promo.to, promo.dropped, p);
+                    setPromo(undefined);
+                  }}
+                  onCancel={() => setPromo(undefined)}
+                />
+              )}
             </div>
           </div>
           {strip(orientation)}

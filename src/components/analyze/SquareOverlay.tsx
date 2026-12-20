@@ -172,3 +172,40 @@ export function SquareOverlay({
     </div>
   );
 }
+
+/** Piece choice for a promotion, over the board. Escape or the backdrop cancels. */
+export function PromotionPicker({
+  color,
+  onPick,
+  onCancel,
+}: {
+  color: Color;
+  onPick: (piece: "q" | "r" | "b" | "n") => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div
+      role="dialog"
+      aria-label="Promote to"
+      className="absolute inset-0 z-30 grid place-items-center bg-black/50"
+      onPointerDown={(e) => e.target === e.currentTarget && onCancel()}
+      onKeyDown={(e) => e.key === "Escape" && onCancel()}
+    >
+      <div className="flex gap-1 rounded-[var(--radius)] border border-line bg-panel p-2 shadow-[var(--shadow)]">
+        {(["q", "r", "b", "n"] as const).map((k, i) => (
+          <button
+            key={k}
+            type="button"
+            autoFocus={i === 0}
+            onClick={() => onPick(k)}
+            aria-label={NAMES[k]}
+            className="size-16 rounded-[var(--radius-sm)] p-1 hover:bg-panel-2 focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element -- tiny local SVG */}
+            <img src={`/pieces/cburnett/${color}${k.toUpperCase()}.svg`} alt="" draggable={false} />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

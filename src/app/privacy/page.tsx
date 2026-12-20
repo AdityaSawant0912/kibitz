@@ -16,8 +16,18 @@ export default function PrivacyPage() {
     >
       <h1 className="font-display mb-4 text-3xl font-bold text-fg">Privacy &amp; fair play</h1>
       <p>
-        {APP_NAME} has no accounts, no servers that see your games, no cookies, no analytics and no
-        third-party scripts. Everything happens in your browser.
+        {APP_NAME} has no accounts, no cookies and no third-party scripts. Your games and their
+        analysis stay in your browser.
+      </p>
+
+      <h2 className={`${H2} text-fg`}>Usage analytics</h2>
+      <p>
+        To see how the site is used, pages you visit and a few actions (such as copying a PGN or
+        turning on the engine) are sent to the site owner&apos;s own analytics server, along with
+        basic device details (screen size, language, time zone, browser) and the page address, which
+        can include the chess.com username you looked up. Moves, evaluations and reviews are never
+        sent. IP addresses are not stored. This data is only for the owner&apos;s personal use: it
+        is never sold or shared.
       </p>
 
       <h2 className={`${H2} text-fg`}>What is stored, and where</h2>
