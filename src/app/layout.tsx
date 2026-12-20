@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
+import { SiteFooter } from "@/components/shell/SiteFooter";
+import { SiteHeader } from "@/components/shell/SiteHeader";
 import { APP_NAME } from "@/lib/core/app";
+import { APPEARANCE_SCRIPT } from "@/lib/settings";
 import "./globals.css";
 
 const display = Space_Grotesk({
@@ -14,16 +17,29 @@ const mono = JetBrains_Mono({ variable: "--font-mono-src", subsets: ["latin"], d
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://kibitz.adityasawant.dev"),
   title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
-  description: "Free chess game review that runs entirely in your browser.",
+  description:
+    "Free chess game review that runs in your browser: move labels, accuracy by phase, eval graph and key moments for your chess.com games.",
+  openGraph: { type: "website", siteName: APP_NAME },
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      data-theme="dark"
+      suppressHydrationWarning
       className={`${display.variable} ${body.variable} ${mono.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col font-sans">{children}</body>
+      <head>
+        {/* Pre-paint theme/board/motion from saved settings (avoids a flash of the wrong theme). */}
+        <script dangerouslySetInnerHTML={{ __html: APPEARANCE_SCRIPT }} />
+      </head>
+      <body className="flex min-h-full flex-col font-sans">
+        <SiteHeader />
+        {children}
+        <SiteFooter />
+      </body>
     </html>
   );
 }

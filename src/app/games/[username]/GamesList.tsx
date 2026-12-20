@@ -2,56 +2,476 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { clearFinished, enqueue, useQueue } from "@/lib/analysis/queue";
 import { chesscom } from "@/lib/chesscom";
-import type { GameSummary } from "@/lib/core/types";
+import type { Color, GameSummary, TimeClass } from "@/lib/core/types";
+import { db } from "@/lib/db";
+
+type Outcome = "win" | "loss" | "draw";
+type View = "cards" | "table";
+
+const PAGE = 40;
+const TIME_CLASSES: TimeClass[] = ["bullet", "blitz", "rapid", "daily"];
+
+function sideOf(g: GameSummary, user: string): Color {
+  return g.black.name.toLowerCase() === user.toLowerCase() ? "b" : "w";
+}
+function outcomeOf(g: GameSummary, c: Color): Outcome {
+  if (g.result === "1/2-1/2") return "draw";
+  return (g.result === "1-0") === (c === "w") ? "win" : "loss";
+}
+const fmtDate = (t: number) =>
+  new Date(t * 1000).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+
+const select =
+  "rounded-[var(--radius-sm)] border border-line bg-panel px-2 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-[var(--focus)]";
 
 export function GamesList() {
   const { username } = useParams<{ username: string }>();
-  const [state, setState] = useState<{ games?: GameSummary[]; error?: string }>({});
+  const [games, setGames] = useState<GameSummary[]>([]);
+  const [next, setNext] = useState<number | null>(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string>();
+  const [reviewed, setReviewed] = useState<Map<string, number | undefined>>(new Map());
+  const [f, setF] = useState<{
+    tc: TimeClass | "all";
+    color: Color | "any";
+    outcome: Outcome | "any";
+    rated: boolean;
+    q: string;
+  }>({
+    tc: "all",
+    color: "any",
+    outcome: "any",
+    rated: false,
+    q: "",
+  });
+  const [view, setView] = useState<View>("cards");
+  const queue = useQueue();
+  const acRef = useRef<AbortController | null>(null);
+
+  const loadMore = useCallback(
+    async (offset: number) => {
+      acRef.current?.abort();
+      const ac = new AbortController();
+      acRef.current = ac;
+      setLoading(true);
+      setError(undefined);
+      try {
+        const r = await chesscom.listGames(
+          username,
+          { limit: PAGE, monthOffset: offset, maxMonths: 2 },
+          ac.signal,
+        );
+        if (ac.signal.aborted) return;
+        setGames((g) => {
+          const seen = new Set(g.map((x) => x.id));
+          return [...g, ...r.games.filter((x) => !seen.has(x.id))].sort(
+            (a, b) => b.endTime - a.endTime,
+          );
+        });
+        setNext(r.nextMonthOffset);
+      } catch (e) {
+        if ((e as Error).name !== "AbortError") setError((e as Error).message);
+      } finally {
+        if (!ac.signal.aborted) setLoading(false);
+      }
+    },
+    [username],
+  );
 
   useEffect(() => {
-    const ac = new AbortController();
-    chesscom
-      .listGames(username, { limit: 30 }, ac.signal)
-      .then(({ games }) => setState({ games }))
-      .catch((e: Error) => e.name !== "AbortError" && setState({ error: e.message }));
-    return () => ac.abort();
-  }, [username]);
+    setGames([]); // eslint-disable-line react-hooks/set-state-in-effect -- reset on username change
+    setNext(0);
+    void loadMore(0);
+    return () => acRef.current?.abort();
+  }, [loadMore]);
+
+  // Which games already have a review on this device (+ the user's accuracy in it).
+  const doneCount = queue.rows.filter((r) => r.status === "done").length;
+  useEffect(() => {
+    if (!games.length) return;
+    const ids = games.map((g) => g.id);
+    void db()
+      .reviews.where("gameId")
+      .anyOf(ids)
+      .toArray()
+      .then((rows) => {
+        const m = new Map<string, number | undefined>();
+        for (const r of rows) {
+          const g = games.find((x) => x.id === r.gameId);
+          if (g) m.set(r.gameId, r.review.summary[sideOf(g, username)].accuracy);
+        }
+        setReviewed(m);
+      });
+  }, [games, username, doneCount]);
+
+  // Infinite scroll: load the next months when the sentinel comes into view.
+  const sentinel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || next === null || loading || error) return;
+    const io = new IntersectionObserver((e) => e[0].isIntersecting && loadMore(next), {
+      rootMargin: "400px",
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [next, loading, error, loadMore]);
+
+  const shown = useMemo(() => {
+    const q = f.q.trim().toLowerCase();
+    return games.filter((g) => {
+      const c = sideOf(g, username);
+      const opp = c === "w" ? g.black : g.white;
+      return (
+        (f.tc === "all" || g.timeClass === f.tc) &&
+        (f.color === "any" || c === f.color) &&
+        (f.outcome === "any" || outcomeOf(g, c) === f.outcome) &&
+        (!f.rated || g.rated) &&
+        (!q || opp.name.toLowerCase().includes(q))
+      );
+    });
+  }, [games, f, username]);
+
+  const queuedStatus = useMemo(
+    () => new Map(queue.rows.map((r) => [r.gameId, r.status])),
+    [queue.rows],
+  );
+  const toAnalyze = shown.filter(
+    (g) => g.rules === "chess" && !reviewed.has(g.id) && !queuedStatus.has(g.id),
+  );
+  const href = (g: GameSummary) =>
+    `/review/${encodeURIComponent(g.id)}?u=${encodeURIComponent(username)}&t=${g.endTime}`;
+
+  const status = (g: GameSummary) => {
+    if (g.rules !== "chess")
+      return <span className="text-fg-faint">{g.rules} · not supported</span>;
+    const acc = reviewed.get(g.id);
+    if (reviewed.has(g.id))
+      return (
+        <span className="text-[var(--label-best)]">
+          ✓ Reviewed
+          {acc !== undefined && (
+            <span className="ml-1 font-mono tabular-nums">{acc.toFixed(1)}</span>
+          )}
+        </span>
+      );
+    const q = queuedStatus.get(g.id);
+    if (q === "running") return <span className="text-accent">Analyzing…</span>;
+    if (q === "pending") return <span className="text-fg-dim">Queued</span>;
+    if (q === "error") return <span className="text-[var(--danger)]">Failed</span>;
+    if (g.accuracies) {
+      const a = sideOf(g, username) === "w" ? g.accuracies.white : g.accuracies.black;
+      return (
+        <span className="text-fg-dim" title="Accuracy reported by chess.com (not ours)">
+          <span className="font-mono tabular-nums">{a.toFixed(1)}</span>{" "}
+          <span className="text-xs text-fg-faint">chess.com</span>
+        </span>
+      );
+    }
+    return <span className="text-fg-faint">Not reviewed</span>;
+  };
+
+  const resultChip = (g: GameSummary) => {
+    const o = outcomeOf(g, sideOf(g, username));
+    const cls =
+      o === "win"
+        ? "text-[var(--label-best)]"
+        : o === "loss"
+          ? "text-[var(--label-blunder)]"
+          : "text-fg-dim";
+    return (
+      <span className={`font-mono text-xs font-semibold uppercase ${cls}`}>
+        {o === "win" ? "Won" : o === "loss" ? "Lost" : "Draw"}
+      </span>
+    );
+  };
+
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const notFound = error && /No chess.com player/.test(error);
 
   return (
     <>
-      <h1 className="font-display mb-4 text-3xl font-bold">{username}</h1>
-      {state.error && <p role="alert">{state.error}</p>}
-      {!state.games && !state.error && (
-        <p role="status" className="text-fg-dim">
-          Loading games…
-        </p>
-      )}
-      <ul className="divide-line divide-y">
-        {state.games?.map((g) => (
-          <li
-            key={g.id}
-            className={`flex justify-between gap-4 py-2 font-mono text-sm ${g.rules !== "chess" ? "opacity-50" : ""}`}
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="font-mono text-xs tracking-wide text-fg-faint uppercase">chess.com</p>
+          <h1 className="font-display text-3xl font-bold">{username}</h1>
+        </div>
+        <Link
+          href={`/stats/${encodeURIComponent(username)}`}
+          className="text-sm text-fg-dim underline underline-offset-4 hover:text-fg"
+        >
+          Stats →
+        </Link>
+      </header>
+
+      {notFound ? (
+        <div role="alert" className="rounded-[var(--radius-lg)] border border-line bg-panel p-6">
+          <p className="font-medium">No chess.com player called “{username}”.</p>
+          <Link
+            href="/games"
+            className="mt-3 inline-block text-sm text-accent underline underline-offset-4"
           >
-            {g.rules === "chess" ? (
-              <Link
-                href={`/review/${encodeURIComponent(g.id)}?u=${encodeURIComponent(username)}&t=${g.endTime}`}
-                className="hover:text-accent underline-offset-2 hover:underline"
-              >
-                {g.white.name} vs {g.black.name}
-              </Link>
-            ) : (
-              <span>
-                {g.white.name} vs {g.black.name}
-              </span>
-            )}
+            Try another username
+          </Link>
+        </div>
+      ) : (
+        <>
+          <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label="Filters">
+            <input
+              type="search"
+              value={f.q}
+              onChange={(e) => setF({ ...f, q: e.target.value })}
+              placeholder="Opponent"
+              aria-label="Search opponent"
+              className={`${select} w-40`}
+            />
+            <select
+              aria-label="Time control"
+              value={f.tc}
+              onChange={(e) => setF({ ...f, tc: e.target.value as TimeClass | "all" })}
+              className={select}
+            >
+              <option value="all">All time controls</option>
+              {TIME_CLASSES.map((t) => (
+                <option key={t} value={t}>
+                  {t[0].toUpperCase() + t.slice(1)}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Colour"
+              value={f.color}
+              onChange={(e) => setF({ ...f, color: e.target.value as Color | "any" })}
+              className={select}
+            >
+              <option value="any">Both colours</option>
+              <option value="w">As White</option>
+              <option value="b">As Black</option>
+            </select>
+            <select
+              aria-label="Result"
+              value={f.outcome}
+              onChange={(e) => setF({ ...f, outcome: e.target.value as Outcome | "any" })}
+              className={select}
+            >
+              <option value="any">Any result</option>
+              <option value="win">Wins</option>
+              <option value="loss">Losses</option>
+              <option value="draw">Draws</option>
+            </select>
+            <label className="flex items-center gap-1.5 text-sm text-fg-dim">
+              <input
+                type="checkbox"
+                checked={f.rated}
+                onChange={(e) => setF({ ...f, rated: e.target.checked })}
+                className="accent-[var(--accent)]"
+              />
+              Rated only
+            </label>
+            <div
+              role="radiogroup"
+              aria-label="View"
+              className="ml-auto inline-flex rounded-[var(--radius-sm)] border border-line p-0.5"
+            >
+              {(["cards", "table"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="radio"
+                  aria-checked={view === v}
+                  onClick={() => setView(v)}
+                  className={`rounded-[calc(var(--radius-sm)-2px)] px-3 py-1 text-sm capitalize ${view === v ? "bg-panel-2 text-fg" : "text-fg-dim"}`}
+                >
+                  {v}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-[var(--radius)] border border-line bg-panel px-4 py-3 text-sm">
             <span className="text-fg-dim">
-              {g.result} · {g.timeClass} · {g.rules === "chess" ? "" : `${g.rules} (not supported)`}
+              {plural(shown.length, "game")} shown · {[...reviewed.keys()].length} reviewed
             </span>
-          </li>
-        ))}
-      </ul>
+            {queue.rows.some((r) => r.status === "done" || r.status === "error") && (
+              <button
+                type="button"
+                onClick={clearFinished}
+                className="text-fg-faint underline underline-offset-2 hover:text-fg"
+              >
+                Clear finished from queue
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={!toAnalyze.length}
+              onClick={() => enqueue(toAnalyze, username)}
+              className="ml-auto rounded-[var(--radius-sm)] bg-accent px-3 py-1.5 font-medium text-[var(--accent-fg)] disabled:opacity-40"
+            >
+              Analyze all shown{toAnalyze.length ? ` (${toAnalyze.length})` : ""}
+            </button>
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="mb-4 flex items-center gap-3 rounded-[var(--radius)] border border-line bg-panel p-4 text-sm"
+            >
+              <span>{error}</span>
+              <button
+                type="button"
+                onClick={() => loadMore(next ?? 0)}
+                className="ml-auto underline underline-offset-2"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {view === "cards" ? (
+            <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {shown.map((g) => {
+                const c = sideOf(g, username);
+                const opp = c === "w" ? g.black : g.white;
+                const ok = g.rules === "chess";
+                return (
+                  <li
+                    key={g.id}
+                    className={`relative rounded-[var(--radius)] border border-line bg-panel p-4 transition-colors duration-[var(--dur-fast)] ${ok ? "hover:border-line-strong" : "opacity-60"}`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span
+                          role="img"
+                          aria-label={c === "w" ? "You played White" : "You played Black"}
+                          className={`size-3 shrink-0 rounded-sm border border-line-strong ${c === "w" ? "bg-[var(--eval-white)]" : "bg-[var(--eval-black)]"}`}
+                        />
+                        {ok ? (
+                          <Link
+                            href={href(g)}
+                            className="truncate font-medium after:absolute after:inset-0 hover:text-accent"
+                          >
+                            vs {opp.name}
+                          </Link>
+                        ) : (
+                          <span className="truncate font-medium">vs {opp.name}</span>
+                        )}
+                        {opp.rating && (
+                          <span className="font-mono text-xs text-fg-dim tabular-nums">
+                            {opp.rating}
+                          </span>
+                        )}
+                      </span>
+                      {resultChip(g)}
+                    </div>
+                    <p className="mt-1 truncate text-sm text-fg-dim">
+                      {g.openingName ?? g.eco ?? "—"}
+                    </p>
+                    <div className="mt-3 flex items-center justify-between text-xs">
+                      <span className="text-fg-faint capitalize">
+                        {g.timeClass} · {fmtDate(g.endTime)}
+                      </span>
+                      <span className="text-sm">{status(g)}</span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <div className="overflow-x-auto rounded-[var(--radius)] border border-line">
+              <table className="w-full text-sm">
+                <thead className="bg-panel text-left text-xs text-fg-dim">
+                  <tr>
+                    <th className="px-3 py-2 font-medium">Opponent</th>
+                    <th className="px-3 py-2 font-medium">Result</th>
+                    <th className="hidden px-3 py-2 font-medium md:table-cell">Opening</th>
+                    <th className="px-3 py-2 font-medium">Type</th>
+                    <th className="hidden px-3 py-2 font-medium sm:table-cell">Date</th>
+                    <th className="px-3 py-2 font-medium">Review</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {shown.map((g) => {
+                    const c = sideOf(g, username);
+                    const opp = c === "w" ? g.black : g.white;
+                    return (
+                      <tr
+                        key={g.id}
+                        className={g.rules === "chess" ? "hover:bg-panel" : "opacity-60"}
+                      >
+                        <td className="px-3 py-2">
+                          <span className="flex items-center gap-2">
+                            <span
+                              role="img"
+                              aria-label={c === "w" ? "White" : "Black"}
+                              className={`size-2.5 shrink-0 rounded-sm border border-line-strong ${c === "w" ? "bg-[var(--eval-white)]" : "bg-[var(--eval-black)]"}`}
+                            />
+                            {g.rules === "chess" ? (
+                              <Link href={href(g)} className="hover:text-accent hover:underline">
+                                {opp.name}
+                              </Link>
+                            ) : (
+                              opp.name
+                            )}
+                            <span className="font-mono text-xs text-fg-faint">{opp.rating}</span>
+                          </span>
+                        </td>
+                        <td className="px-3 py-2">{resultChip(g)}</td>
+                        <td className="hidden max-w-64 truncate px-3 py-2 text-fg-dim md:table-cell">
+                          {g.openingName ?? g.eco ?? "—"}
+                        </td>
+                        <td className="px-3 py-2 text-fg-dim capitalize">{g.timeClass}</td>
+                        <td className="hidden px-3 py-2 text-fg-dim sm:table-cell">
+                          {fmtDate(g.endTime)}
+                        </td>
+                        <td className="px-3 py-2">{status(g)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {loading && (
+            <ul
+              className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
+              aria-busy="true"
+              aria-label="Loading games"
+            >
+              {Array.from({ length: 6 }, (_, i) => (
+                <li key={i} className="h-28 animate-pulse rounded-[var(--radius)] bg-panel" />
+              ))}
+            </ul>
+          )}
+          {!loading && !error && games.length > 0 && shown.length === 0 && (
+            <p className="py-8 text-center text-fg-dim">No games match these filters.</p>
+          )}
+          {!loading && !error && games.length === 0 && next === null && (
+            <p className="py-8 text-center text-fg-dim">No public games found for this player.</p>
+          )}
+          <div ref={sentinel} className="h-8" />
+          {next !== null && !loading && !error && (
+            <div className="text-center">
+              <button
+                type="button"
+                onClick={() => loadMore(next)}
+                className="rounded-[var(--radius-sm)] border border-line px-4 py-2 text-sm hover:bg-panel-2"
+              >
+                Load older games
+              </button>
+            </div>
+          )}
+          <p role="status" className="sr-only">
+            {loading ? "Loading games" : `${plural(shown.length, "game")} shown`}
+          </p>
+        </>
+      )}
     </>
   );
 }
