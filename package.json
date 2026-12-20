@@ -15,7 +15,9 @@
     "format:check": "prettier --check .",
     "postinstall": "node scripts/copy-engine.ts",
     "prebuild": "node scripts/copy-engine.ts",
-    "test:engine": "vitest run --config vitest.engine.config.ts"
+    "test:engine": "vitest run --config vitest.engine.config.ts",
+    "calibrate": "vitest run --config vitest.engine.config.ts calibrate",
+    "test:coverage": "vitest run --coverage"
   },
   "engines": {
     "node": ">=24"
@@ -37,6 +39,7 @@
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitest/coverage-v8": "5.1.2",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "fake-indexeddb": "^6.2.9",

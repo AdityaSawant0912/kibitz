@@ -101,9 +101,10 @@ export interface KeyMoment {
 }
 
 export interface PlayerSummary {
-  accuracy: number;
+  /** undefined when the side has no scored moves. */
+  accuracy?: number;
   accuracyByPhase: Partial<Record<Phase, number>>;
-  acpl: number;
+  acpl?: number;
   counts: Record<Label, number>;
   estimatedRating?: number;
 }
