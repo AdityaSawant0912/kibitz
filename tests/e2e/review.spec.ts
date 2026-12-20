@@ -114,10 +114,10 @@ test("cancel → resume, focus kept, error state", async ({ page }) => {
   // Space at the end doesn't leave autoplay armed.
   await page.keyboard.press("End");
   await page.keyboard.press("Space");
-  await expect(page.getByRole("button", { name: "Play / pause (Space)" })).toHaveAttribute(
-    "aria-pressed",
-    "false",
-  );
+  const play = page.getByRole("button", { name: "Play / pause (Space)" });
+  await expect(play).toHaveAttribute("aria-pressed", "false");
+  await play.click(); // at the end: must not arm autoplay
+  await expect(play).toHaveAttribute("aria-pressed", "false");
 
   // Unknown game, no player hint → friendly error.
   await page.goto("/review/does-not-exist");

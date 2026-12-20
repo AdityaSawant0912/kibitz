@@ -94,7 +94,7 @@ export function useReviewSession(
       raf = 0;
       const batch = pending;
       pending = [];
-      if (ac.signal.aborted) return;
+      ac.signal.throwIfAborted(); // → catch: "cancelled" (user) or silent (superseded)
       update((s) => {
         const evals = s.evals.slice();
         for (const pe of batch) evals[pe.ply] = pe;
@@ -105,7 +105,7 @@ export function useReviewSession(
     (async () => {
       update({ status: "loading", evals: [], progress: { done: 0, total: 0, startedAt: 0 } });
       const game = await loadGame(gameId, user, endTime, ac.signal);
-      if (ac.signal.aborted) return;
+      ac.signal.throwIfAborted(); // → catch: "cancelled" (user) or silent (superseded)
       const total = game.plies.length + 1;
       update((s) => ({ ...s, game, progress: { done: 0, total, startedAt: Date.now() } }));
       const openings = loadOpenings();
@@ -117,7 +117,7 @@ export function useReviewSession(
       const rEvals = rHit
         ? await database.evals.get(rHit.key.slice(0, rHit.key.lastIndexOf("|")))
         : undefined;
-      if (ac.signal.aborted) return;
+      ac.signal.throwIfAborted(); // → catch: "cancelled" (user) or silent (superseded)
       if (rHit && rEvals?.evals.length === total) {
         update((s) => ({
           ...s,
@@ -134,7 +134,7 @@ export function useReviewSession(
         evalRows.filter((r) => r.evals.length === total),
         `|${settingsKey}`,
       );
-      if (ac.signal.aborted) return;
+      ac.signal.throwIfAborted(); // → catch: "cancelled" (user) or silent (superseded)
 
       let evals: PositionEval[];
       let engineName: string;
@@ -154,7 +154,7 @@ export function useReviewSession(
             signal: ac.signal,
             focus: focusRef.current ? () => focusRef.current!() : undefined,
             onProgress: (_d, _t, pe) => {
-              if (ac.signal.aborted) return;
+              ac.signal.throwIfAborted(); // → catch: "cancelled" (user) or silent (superseded)
               pending.push(pe);
               raf ||= requestAnimationFrame(flush);
             },
@@ -163,7 +163,7 @@ export function useReviewSession(
         evals = res.evals;
         engineName = res.engineName;
       }
-      if (ac.signal.aborted) return;
+      ac.signal.throwIfAborted(); // → catch: "cancelled" (user) or silent (superseded)
       const review = await getOrBuildReview(
         database,
         game,
@@ -172,7 +172,7 @@ export function useReviewSession(
         settings,
         await openings,
       );
-      if (ac.signal.aborted) return;
+      ac.signal.throwIfAborted(); // → catch: "cancelled" (user) or silent (superseded)
       update((s) => ({
         ...s,
         status: "done",

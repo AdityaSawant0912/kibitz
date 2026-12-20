@@ -43,3 +43,4 @@ One line each: decision — why.
 - Light-theme label colours are darker than the dark-theme ones so they pass WCAG AA (≥ 4.5:1) as text on white panels. axe runs in e2e for both themes.
 - Piece movement isn't animated (pieces re-render per position). The eval bar, accuracy bars and label badge are animated, all through duration tokens that drop to 0 under `prefers-reduced-motion`.
 - Viewport screenshots come from Playwright (`tests/e2e/review.spec.ts`), because the test browser (Brave) window can't be resized from automation. Manual checks run in Brave.
+- Pool size and hash changes apply lazily via `EnginePool.configure()` at the next run; workers already spawned keep their hash until respawned. Avoids tearing down a pool another caller is about to use.

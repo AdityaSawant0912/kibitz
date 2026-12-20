@@ -62,7 +62,14 @@ export function ReviewView() {
 
   const userIsBlack = !!user && game?.black.name.toLowerCase() === user.toLowerCase();
   const orientation: Color = (flipped ?? userIsBlack) ? "b" : "w";
-  const go = useCallback((p: number) => setPos(Math.max(0, Math.min(n, p))), [n, setPos]);
+  const go = useCallback(
+    (p: number) => {
+      const next = Math.max(0, Math.min(n, p));
+      setPos(next);
+      if (next >= n) setPlaying(false); // reaching the end disarms autoplay
+    },
+    [n, setPos, setPlaying],
+  );
   const isPlaying = playing && pos < n;
 
   // Autoplay
@@ -154,9 +161,9 @@ export function ReviewView() {
   if (!game)
     return (
       <main className="mx-auto w-full max-w-[1400px] flex-1 p-4 lg:p-6" aria-busy="true">
-        <p role="status" className="sr-only">
+        <h1 ref={headingRef} tabIndex={-1} className="sr-only">
           Loading game…
-        </p>
+        </h1>
         <div className="mb-4 h-10 w-80 max-w-full animate-pulse rounded bg-panel" />
         <div className="grid gap-4 min-[1100px]:grid-cols-[minmax(0,1fr)_380px]">
           <div className="aspect-square w-full max-w-[min(80vh,720px)] animate-pulse rounded bg-panel" />
@@ -335,7 +342,7 @@ export function ReviewView() {
             <button
               type="button"
               className={navBtn}
-              onClick={() => setPlaying(!isPlaying)}
+              onClick={() => setPlaying(pos < n && !isPlaying)}
               aria-label="Play / pause (Space)"
               aria-pressed={isPlaying}
             >

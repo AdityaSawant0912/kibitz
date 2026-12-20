@@ -50,7 +50,17 @@ export const MoveList = memo(function MoveList({
     );
   };
   return (
-    <ol ref={ref} className="max-h-[60vh] overflow-y-auto pr-1 lg:max-h-none" aria-label="Moves">
+    <ol
+      ref={ref}
+      onKeyDown={(e) => {
+        // ↑/↓ jump a full move inside the list (←/→ are handled page-wide).
+        if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+        e.preventDefault();
+        onSelect(Math.max(0, Math.min(plies.length, current + (e.key === "ArrowDown" ? 2 : -2))));
+      }}
+      className="max-h-[60vh] overflow-y-auto pr-1 lg:max-h-none"
+      aria-label="Moves"
+    >
       {Array.from({ length: rows }, (_, r) => (
         <li key={r} className="grid grid-cols-[2.5rem_1fr_1fr] items-center gap-1">
           <span className="text-right font-mono text-xs text-fg-faint tabular-nums">{r + 1}.</span>

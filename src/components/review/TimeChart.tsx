@@ -4,10 +4,9 @@ import { moveNo } from "./format";
 
 /** "12.3 s" or "1:05". */
 const dur = (ms: number) => {
-  const s = ms / 1000;
-  return s >= 60
-    ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`
-    : `${s.toFixed(1)} s`;
+  if (ms < 59_950) return `${(ms / 1000).toFixed(1)} s`;
+  const s = Math.round(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
 /**

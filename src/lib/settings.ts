@@ -63,6 +63,12 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, M
 /** Never let a bad value (old storage, devtools) reach the engine. */
 export function sanitize(p: Partial<Settings>): Partial<Settings> {
   const out = { ...p };
+  if (out.preset !== undefined && out.preset !== "custom" && !(out.preset in PRESETS))
+    out.preset = "standard";
+  if (out.theme !== undefined && !["dark", "light", "system"].includes(out.theme))
+    out.theme = "dark";
+  if (out.board !== undefined && !["slate", "wood", "green", "mono"].includes(out.board))
+    out.board = "slate";
   if (out.customDepth !== undefined) out.customDepth = clamp(out.customDepth || 1, 6, 30);
   if (out.customMovetimeMs !== undefined)
     out.customMovetimeMs = out.customMovetimeMs
@@ -81,7 +87,7 @@ export function engineSettings(
     return s.customMovetimeMs
       ? { movetimeMs: s.customMovetimeMs, multipv: s.multipv }
       : { depth: s.customDepth, multipv: s.multipv };
-  return { depth: PRESETS[s.preset].depth, multipv: s.multipv };
+  return { depth: (PRESETS[s.preset] ?? PRESETS.standard).depth, multipv: s.multipv === 3 ? 3 : 2 };
 }
 
 /** Apply theme / board / motion attributes on <html>. */
