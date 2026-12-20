@@ -41,24 +41,47 @@ pnpm ext:zip                   # build + check + extension/kibitz-extension.zip
 
 ## Permissions
 
-| Permission                | Why                                                                                                                                                                                                        |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `storage`                 | Your options (username, mode, app address).                                                                                                                                                                |
-| `https://www.chess.com/*` | Run the game-over detector. It is injected on every chess.com page because games start on `/play/online` and the URL changes to the game without a page load; it does nothing until the URL has a game id. |
+Text for the Chrome Web Store "Privacy practices" tab (copy as is).
 
-No `tabs` permission (opening a tab needs none), no access to other sites, no remote code, no
-analytics.
+**Single purpose**
+
+> When a chess.com game you played or watched has finished, offers to open a free move-by-move
+> review of that game in the Kibitz web app in a new tab. It does nothing while a game is in
+> progress and contains no chess engine.
+
+**`storage`**
+
+> Saves the two options from the extension's settings page: your chess.com username (optional,
+> used to show the review from your side of the board) and whether to ask before opening the
+> review or open it right away. Stored with chrome.storage.sync; nothing else is stored.
+
+**Host permission `https://www.chess.com/*`**
+
+> Runs a small script on chess.com that watches for the end of a game (the result appearing and
+> the clocks stopping) so it can offer the review. It must run on all chess.com pages because
+> games start on chess.com/play/online and the address changes to the game without a page load;
+> the script stays idle until the address contains a game id. It does not read the board during
+> a game, makes no network requests, and does not access any other site.
+
+**Remote code**
+
+> No. All code is in the extension package; the content security policy allows only the
+> extension's own scripts.
+
+Not requested: `tabs` (opening a tab needs none), `scripting`, `webRequest`, `offscreen`, access to
+other sites. No analytics. `scripts/check-ext-bundle.ts` fails the build if any of this changes.
 
 ## Chrome Web Store checklist
 
 - [ ] `pnpm ext:zip`, upload `extension/kibitz-extension.zip`.
-- [ ] Single purpose: "Opens a post-game review of a finished chess.com game."
-- [ ] Permission justifications: copy the table above.
-- [ ] Data usage: no data collected or transmitted by the extension; the game id and the player
-      names go into the review URL opened in a new tab (the move list fallback goes in the URL
-      fragment, which browsers never send to servers).
+- [ ] Single purpose and permission justifications: copy from "Permissions" above.
+- [ ] Data usage: the extension collects and sells nothing. When you open a review, the new tab's
+      address carries the game id and the players' usernames to kibitz.adityasawant.dev (public
+      chess.com data); the move list goes in the URL fragment, which browsers never send to servers.
+      Tick no data categories; certify the three "I do not sell / use / transfer" statements.
 - [ ] Privacy policy URL: `https://kibitz.adityasawant.dev/privacy`.
-- [ ] Screenshots: `extension/store/*.jpg` (1280×800 JPEG). Regenerate with `node scripts/store-screenshots.ts` while `pnpm start` runs.
+- [ ] Screenshots: `extension/store/*.jpg` (1280×800 JPEG). Regenerate with
+      `node scripts/store-screenshots.ts` while `pnpm start` runs.
 - [ ] Not affiliated with chess.com — stated in the description.
 
 ## Not in v1
