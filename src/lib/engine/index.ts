@@ -10,13 +10,11 @@ export { ENGINE_PACKAGE_VERSION };
 
 let pool: EnginePool | null = null;
 
-export function getPool(size?: number): EnginePool {
+export function getPool(size?: number, hashMb?: number): EnginePool {
+  const want = size ?? defaultPoolSize();
   if (!pool)
-    pool = new EnginePool({
-      size: size ?? defaultPoolSize(),
-      createPort: () => workerPort(ENGINE_URL),
-    });
-  else if (size && size !== pool.size) pool.resize(size);
+    pool = new EnginePool({ size: want, hashMb, createPort: () => workerPort(ENGINE_URL) });
+  else pool.configure({ size: want, hashMb });
   return pool;
 }
 

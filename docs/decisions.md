@@ -38,3 +38,9 @@ One line each: decision — why.
 - Book is capped at `BOOK_MAX_PLY` (30) per spec §4.2: a game still in book at ply 30 shows no "left book" ply rather than a fake one.
 - Brilliant and only-move Great need PV2, so MultiPV ≥ 2 is required. Settings (Phase 5) will clamp MultiPV to 2–3, and 2 is the default.
 - Reviews cached by an older `public/data/openings.json` keep their book labels. Rebuilding the openings file means bumping `CLASSIFIER_VERSION`; this is noted in `scripts/build-openings.ts`.
+- Review UI uses no chart or board library: a custom SVG board (needed for badges and arrows), and hand-written SVG eval graph, ring and time chart (small, themable through tokens, no extra dependency). `react-chessboard` and Recharts are not used.
+- Base UI kit (plan Phase 4 task 2) is built only as the pages need it: the review page uses native buttons, tabs and inputs styled with tokens. Dialog, toast and the command palette come with Phase 5 screens that use them, so no components sit unused.
+- Light-theme label colours are darker than the dark-theme ones so they pass WCAG AA (≥ 4.5:1) as text on white panels. axe runs in e2e for both themes.
+- Piece movement isn't animated (pieces re-render per position). The eval bar, accuracy bars and label badge are animated, all through duration tokens that drop to 0 under `prefers-reduced-motion`.
+- Viewport screenshots come from Playwright (`tests/e2e/review.spec.ts`), because the test browser (Brave) window can't be resized from automation. Manual checks run in Brave.
+- Pool size and hash changes apply lazily via `EnginePool.configure()` at the next run; workers already spawned keep their hash until respawned. Avoids tearing down a pool another caller is about to use.

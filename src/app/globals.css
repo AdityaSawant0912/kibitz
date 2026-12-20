@@ -8,6 +8,8 @@
   --color-line: var(--line);
   --color-fg: var(--fg);
   --color-fg-dim: var(--fg-dim);
+  --color-fg-faint: var(--fg-faint);
+  --color-line-strong: var(--line-strong);
   --color-accent: var(--accent);
   --font-display: var(--font-display-src);
   --font-sans: var(--font-body-src);
@@ -17,4 +19,22 @@
 body {
   background: var(--bg);
   color: var(--fg);
+}
+
+/* Label badge pop on the board (duration token is 0 under reduced motion / motion off). */
+@keyframes badge-pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+.board-badge {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: badge-pop var(--dur) var(--ease-out);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }

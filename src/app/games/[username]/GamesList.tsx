@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { chesscom } from "@/lib/chesscom";
@@ -33,9 +34,18 @@ export function GamesList() {
             key={g.id}
             className={`flex justify-between gap-4 py-2 font-mono text-sm ${g.rules !== "chess" ? "opacity-50" : ""}`}
           >
-            <span>
-              {g.white.name} vs {g.black.name}
-            </span>
+            {g.rules === "chess" ? (
+              <Link
+                href={`/review/${encodeURIComponent(g.id)}?u=${encodeURIComponent(username)}&t=${g.endTime}`}
+                className="hover:text-accent underline-offset-2 hover:underline"
+              >
+                {g.white.name} vs {g.black.name}
+              </Link>
+            ) : (
+              <span>
+                {g.white.name} vs {g.black.name}
+              </span>
+            )}
             <span className="text-fg-dim">
               {g.result} · {g.timeClass} · {g.rules === "chess" ? "" : `${g.rules} (not supported)`}
             </span>

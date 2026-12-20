@@ -1,0 +1,9 @@
+Chess piece set "cburnett"
+
+Author: Colin M.L. Burnett (https://en.wikipedia.org/wiki/User:Cburnett)
+Source: lichess-org/lila, public/piece/cburnett
+License: GNU General Public License, version 2 or later (GPLv2+)
+         https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+
+The files in /pieces/cburnett/ are unmodified copies. Kibitz as a whole is GPL-3.0,
+which is compatible with GPLv2-or-later.

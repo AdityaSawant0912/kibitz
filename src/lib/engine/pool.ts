@@ -65,6 +65,10 @@ export class EnginePool {
     return this.opts.size;
   }
 
+  get hashMb() {
+    return this.opts.hashMb;
+  }
+
   /** Live worker count (for leak tests). */
   get workerCount() {
     return this.slots.length;
@@ -74,10 +78,14 @@ export class EnginePool {
     return this.running;
   }
 
-  resize(size: number) {
-    if (this.running) throw new Error("Cannot resize while analysing");
-    this.opts.size = Math.max(1, size);
-    this.terminate();
+  /**
+   * Change size / hash without tearing the pool down (no race with a warm→run in flight).
+   * Takes effect at the next ensure(): extra workers are dropped, new ones get the new hash;
+   * existing workers keep their hash until they are respawned (idle termination).
+   */
+  configure({ size, hashMb }: { size?: number; hashMb?: number }) {
+    if (size !== undefined) this.opts.size = Math.max(1, size);
+    if (hashMb !== undefined) this.opts.hashMb = hashMb;
   }
 
   private spawn(): Slot {
@@ -93,6 +101,7 @@ export class EnginePool {
     clearTimeout(this.idleTimer);
     for (const s of this.slots) if (s.engine.isDead) s.engine.terminate();
     this.slots = this.slots.filter((s) => !s.engine.isDead);
+    while (this.slots.length > this.opts.size) this.slots.pop()!.engine.terminate();
     while (this.slots.length < this.opts.size) this.slots.push(this.spawn());
   }
 
