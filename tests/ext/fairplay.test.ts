@@ -25,10 +25,10 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function onGamePage(id = "190175188928") {
+function onGamePage(id = "190175188928", kind = "live") {
   // jsdom can't change origin, so give the detector a chess.com URL through location.href.
   vi.spyOn(window, "location", "get").mockReturnValue({
-    href: `https://www.chess.com/game/live/${id}`,
+    href: `https://www.chess.com/game/${kind}/${id}`,
   } as Location);
 }
 
@@ -121,6 +121,17 @@ describe("fair play", () => {
     });
     expect((sent[0] as { pgn: string }).pgn).toContain("1. e4 e5 2. Qh5 Nc6 0-1");
   });
+});
+
+test("finished daily game: message uses the app's daily- id", async () => {
+  onGamePage("777", "daily");
+  document.body.innerHTML = html("finished");
+  const stop = main(document);
+  await vi.advanceTimersByTimeAsync(3000);
+  stop();
+  vi.useRealTimers();
+  await vi.waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]).toMatchObject({ gameId: "daily-777" });
 });
 
 describe("detector pieces", () => {

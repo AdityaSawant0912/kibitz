@@ -1,5 +1,6 @@
 "use client";
 
+import { parseGameUrl } from "@/lib/core/pgn";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -269,7 +270,7 @@ export function ReviewView() {
             )}
             {game.timeControl && <span className="font-mono">{game.timeControl}</span>}
             {game.termination && <span>{game.termination}</span>}
-            {game.url && (
+            {parseGameUrl(game.url) && (
               <a
                 href={game.url}
                 target="_blank"

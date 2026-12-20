@@ -27,6 +27,10 @@ describe("message validation", () => {
   test("accepts a well-formed message", () => {
     expect(parseOpenReview(ok)).toEqual({ ...ok, pgn: undefined });
   });
+  test("daily games use the app's daily- id", () => {
+    expect(parseOpenReview({ ...ok, gameId: "daily-123" })?.gameId).toBe("daily-123");
+    expect(parseOpenReview({ ...ok, gameId: "weekly-123" })).toBeNull();
+  });
   test("rejects anything else", () => {
     for (const bad of [
       null,

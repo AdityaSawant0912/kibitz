@@ -300,7 +300,7 @@ export function SettingsForm() {
             id="pool"
             type="number"
             min={0}
-            max={16}
+            max={8}
             value={s.poolSize}
             onChange={(e) => set({ poolSize: Number(e.target.value) })}
             className={`${input} w-20`}
@@ -312,7 +312,7 @@ export function SettingsForm() {
             id="hash"
             type="number"
             min={1}
-            max={256}
+            max={64}
             value={s.hashMb}
             onChange={(e) => set({ hashMb: Number(e.target.value) })}
             className={`${input} w-20`}

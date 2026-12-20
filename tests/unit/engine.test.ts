@@ -91,6 +91,26 @@ describe("pool", () => {
     expect(pool.workerCount).toBe(0);
   });
 
+  test("shared pool: a second run waits its turn (review during a batch), abort while waiting", async () => {
+    const f = fakeEngineFactory({ delayMs: 1 });
+    const pool = new EnginePool({ size: 2, createPort: f.create });
+    const short = parsePgn("1. e4 e5 2. Nf3 *");
+    const [a, b] = await Promise.all([
+      analyzeGame(pool, game, { depth: 5, multipv: 2 }),
+      analyzeGame(pool, short, { depth: 5, multipv: 2 }),
+    ]);
+    expect(a).toHaveLength(gamePositions(game).length);
+    expect(b).toHaveLength(4);
+    const ac = new AbortController();
+    const first = analyzeGame(pool, game, { depth: 5, multipv: 2 });
+    const waiting = analyzeGame(pool, short, { depth: 5, multipv: 2, signal: ac.signal });
+    ac.abort();
+    await expect(waiting).rejects.toBeTruthy();
+    await expect(first).resolves.toHaveLength(gamePositions(game).length);
+    await expect(analyzeGame(pool, short, { depth: 5, multipv: 2 })).resolves.toHaveLength(4);
+    pool.terminate();
+  });
+
   test("repetitions deduped", async () => {
     const rep = parsePgn("1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8 *");
     const f = fakeEngineFactory();

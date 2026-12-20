@@ -134,7 +134,7 @@ Verify once after connecting the repo:
 2. Push a throwaway branch: `git switch -c test/no-deploy && git push -u origin test/no-deploy`.
 3. Confirm Vercel shows no deployment for it, then delete the branch.
 
-Env vars (optional, see `.env.example`): `NEXT_PUBLIC_APP_URL`, `CHESSCOM_CONTACT`.
+Env vars (optional, see `.env.example`): `NEXT_PUBLIC_APP_URL`. (The API allows CORS, so the proxy and its `CHESSCOM_CONTACT` from spec §4.1 were never needed.)
 
 ## Known limitations
 

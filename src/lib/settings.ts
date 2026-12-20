@@ -74,8 +74,9 @@ export function sanitize(p: Partial<Settings>): Partial<Settings> {
     out.customMovetimeMs = out.customMovetimeMs
       ? clamp(out.customMovetimeMs, 50, 30_000)
       : undefined;
-  if (out.poolSize !== undefined) out.poolSize = clamp(out.poolSize || 0, 0, 16);
-  if (out.hashMb !== undefined) out.hashMb = clamp(out.hashMb || 16, 1, 256);
+  // Memory budget: ≤ 8 workers × ≤ 64 MB hash (WASM memory per worker, docs/perf.md).
+  if (out.poolSize !== undefined) out.poolSize = clamp(out.poolSize || 0, 0, 8);
+  if (out.hashMb !== undefined) out.hashMb = clamp(out.hashMb || 16, 1, 64);
   if (out.multipv !== undefined) out.multipv = out.multipv === 3 ? 3 : 2; // Brilliant/Great need PV2
   return out;
 }

@@ -1,7 +1,7 @@
 // The single message the content script sends. Validated in the service worker (untrusted page context).
 export interface OpenReview {
   type: "open-review";
-  gameId: string;
+  gameId: string; // app id: live ids bare, daily ids "daily-<id>" (src/lib/core/pgn.ts gameIdOf)
   players: [string, string]; // white, black
   /** DOM-scraped PGN fallback for when the public archive hasn't caught up. */
   pgn?: string;
@@ -13,7 +13,11 @@ export const MAX_PGN = 64 * 1024;
 export function parseOpenReview(m: unknown): OpenReview | null {
   if (typeof m !== "object" || m === null) return null;
   const o = m as Record<string, unknown>;
-  if (o.type !== "open-review" || typeof o.gameId !== "string" || !/^\d{1,20}$/.test(o.gameId))
+  if (
+    o.type !== "open-review" ||
+    typeof o.gameId !== "string" ||
+    !/^(daily-)?\d{1,20}$/.test(o.gameId)
+  )
     return null;
   if (
     !Array.isArray(o.players) ||

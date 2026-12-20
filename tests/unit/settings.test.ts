@@ -27,3 +27,7 @@ test("engineSettings never throws on unknown preset", () => {
     engineSettings({ preset: "custom", customDepth: 10, customMovetimeMs: 500, multipv: 3 }),
   ).toEqual({ movetimeMs: 500, multipv: 3 });
 });
+
+test("engine memory budget: ≤ 8 workers × ≤ 64 MB hash", () => {
+  expect(sanitize({ poolSize: 16, hashMb: 256 })).toMatchObject({ poolSize: 8, hashMb: 64 });
+});

@@ -55,6 +55,8 @@ export class EnginePool {
   private slots: Slot[] = [];
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
   private running = false;
+  /** Settles when the last queued run has finished (runs are serialized). */
+  private tail: Promise<void> = Promise.resolve();
   /** Bumped by terminate(); a run notices and stops respawning into a dead pool. */
   private generation = 0;
   engineName = "Stockfish";
@@ -139,7 +141,18 @@ export class EnginePool {
       newGame?: boolean;
     } = {},
   ): Promise<Map<number, SearchResult>> {
-    if (this.running) throw new Error("Pool busy");
+    // One run at a time. A review and the batch queue share this pool, so a second caller waits
+    // its turn. ponytail: FIFO without preemption (a review waits for the batch's current game).
+    let release!: () => void;
+    const mine = new Promise<void>((r) => (release = r));
+    const prev = this.tail;
+    this.tail = prev.then(() => mine);
+    try {
+      await abortable(prev, signal);
+    } catch (e) {
+      release();
+      throw e;
+    }
     this.running = true;
     const results = new Map<number, SearchResult>();
     const queue = [...jobs];
@@ -223,6 +236,7 @@ export class EnginePool {
     } finally {
       this.running = false;
       this.scheduleIdle();
+      release();
     }
   }
 
