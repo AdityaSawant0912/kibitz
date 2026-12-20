@@ -24,6 +24,8 @@ for (const ext of ["js", "wasm"]) {
 copyFileSync(join(pkgDir, "Copying.txt"), join(licOut, "stockfish-GPL-3.0.txt"));
 const pinned = readFileSync(join(root, "src", "lib", "engine", "version.ts"), "utf8");
 if (!pinned.includes(`"${version}"`)) {
-  throw new Error(`stockfish ${version} installed but src/lib/engine/version.ts pins another version`);
+  throw new Error(
+    `stockfish ${version} installed but src/lib/engine/version.ts pins another version`,
+  );
 }
 console.log(`copy-engine: stockfish ${version} lite-single → public/engine/${version}`);
