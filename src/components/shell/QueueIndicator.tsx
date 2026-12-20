@@ -31,7 +31,7 @@ export function QueueIndicator() {
   if (!left) return null;
   const pct = current ? Math.round((current.done / Math.max(1, current.total)) * 100) : 0;
   return (
-    <div className="flex items-center gap-2 rounded-full border border-line bg-panel py-1 pr-1 pl-3 text-xs">
+    <div className="flex items-center gap-2 rounded-full border border-line bg-panel py-1 pr-1 pl-3 text-xs max-sm:order-last max-sm:w-full">
       <Link
         href={current ? `/review/${encodeURIComponent(current.gameId)}` : "/games"}
         className="font-mono tabular-nums text-fg-dim hover:text-fg"

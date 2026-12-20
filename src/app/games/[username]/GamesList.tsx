@@ -343,7 +343,8 @@ export function GamesList() {
 
           <div className="mb-4 flex flex-wrap items-center gap-3 rounded-[var(--radius)] border border-line bg-panel px-4 py-3 text-sm">
             <span className="text-fg-dim">
-              {plural(shown.length, "game")} shown · {[...reviewed.keys()].length} reviewed
+              {plural(shown.length, "game")} shown ·{" "}
+              {shown.filter((g) => reviewed.has(g.id)).length} reviewed
             </span>
             {queue.rows.some((r) => r.status === "done" || r.status === "error") && (
               <button
