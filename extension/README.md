@@ -3,7 +3,13 @@
 When a chess.com game ends, offers to open its review in the Kibitz web app (or opens it
 automatically). The extension has **no chess engine**: the review runs in the web app tab.
 
-## Build and install (Chrome / Brave / Edge)
+## Install (Chrome / Brave / Edge)
+
+[Kibitz for chess.com on the Chrome Web Store](https://chromewebstore.google.com/detail/kibitz-for-chesscom/pmjhjkjlomlhmnciljinkknnfhnicaac)
+
+Optional: open the extension's **Options** to set your username and "ask first" vs "open right away".
+
+## Build and load unpacked (development)
 
 ```sh
 pnpm ext:build                 # → extension/dist (EXT_APP_URL=http://localhost:3000 for local dev)
@@ -14,9 +20,9 @@ pnpm ext:zip                   # build + check + extension/kibitz-extension.zip
 1. Open `chrome://extensions` (Brave: `brave://extensions`).
 2. Turn on **Developer mode**.
 3. **Load unpacked** → choose `extension/dist`.
-4. Optional: open the extension's **Options** to set your username and "ask first" vs "open right
-   away". The app address is fixed at build time (`EXT_APP_URL`), so synced storage can't
-   redirect reviews elsewhere.
+
+The app address is fixed at build time (`EXT_APP_URL`), so synced storage can't redirect reviews
+elsewhere.
 
 ## Fair play (spec §9.2) — how it's enforced
 
