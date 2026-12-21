@@ -5,7 +5,9 @@ game, and get move labels, accuracy (overall and by phase), an eval graph, key m
 best move for every position. Stockfish runs as WebAssembly **on your machine**: no server engine,
 no account, no tracking.
 
-Live: <https://kibitz.adityasawant.dev> · Extension: [`extension/`](extension/README.md)
+Live: <https://kibitz.adityasawant.dev> · Extension:
+[Chrome Web Store](https://chromewebstore.google.com/detail/kibitz-for-chesscom/pmjhjkjlomlhmnciljinkknnfhnicaac)
+([source](extension/README.md))
 
 ## Features
 

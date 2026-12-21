@@ -180,15 +180,15 @@ export default function Home() {
             nothing engine-related until the game is over.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
-            <span
-              className="rounded-[var(--radius-sm)] border border-line px-4 py-2 text-sm text-fg-dim"
-              aria-disabled="true"
+            <a
+              href="https://chromewebstore.google.com/detail/kibitz-for-chesscom/pmjhjkjlomlhmnciljinkknnfhnicaac"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-[var(--radius-sm)] bg-accent px-4 py-2 font-medium text-[var(--accent-fg)]"
             >
-              Chrome Web Store — coming soon
-            </span>
-            <span className="px-1 py-2 text-sm text-fg-dim">
-              Or load it unpacked in developer mode (see the README).
-            </span>
+              Get it on the Chrome Web Store
+            </a>
+            <span className="px-1 py-2 text-sm text-fg-dim">Free. Chrome, Brave and Edge.</span>
           </div>
         </div>
         <div
