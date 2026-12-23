@@ -51,6 +51,22 @@ describe("UciEngine", () => {
     expect(r.bestMove).toBe("e2e4");
     expect(r.degraded).toBe(false);
   });
+  test("a stopped search's last lines don't count for the next one", async () => {
+    const [old, next] = ["8/8/8/8/8/8/8/k5QK w - - 0 1", "8/8/8/8/8/8/8/k6K w - - 0 1"];
+    const f = fakeEngineFactory({
+      delayMs: 5,
+      depth: (fen) => (fen === old ? 20 : 8),
+      score: (fen) => (fen === old ? 900 : 0),
+    });
+    const e = new UciEngine(f.create());
+    await e.init();
+    const ac = new AbortController();
+    const stopped = e.search(old, { depth: 28, multipv: 1 }, ac.signal).catch(() => "stopped");
+    ac.abort();
+    const r = await e.search(next, { depth: 8, multipv: 1 });
+    expect(await stopped).toBe("stopped");
+    expect(r.lines).toMatchObject([{ depth: 8, scoreCp: 0 }]);
+  });
   test("watchdog marks degraded", async () => {
     const f = fakeEngineFactory({ delayMs: 10_000 });
     const e = new UciEngine(f.create());

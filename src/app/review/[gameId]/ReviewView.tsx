@@ -6,8 +6,9 @@ import { useParams, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
 import { Board, slidesFor, type Arrow, type Slide } from "@/components/board/Board";
-import { EnginePanel } from "@/components/analyze/EnginePanel";
+import { EngineCard, EngineLines, EngineStatus } from "@/components/analyze/EnginePanel";
 import { piecesOf, PromotionPicker, SquareOverlay } from "@/components/analyze/SquareOverlay";
+import { useLiveEngine } from "@/components/analyze/useLiveEngine";
 import { useMoveInput } from "@/components/analyze/useMoveInput";
 import { toPgn } from "@/lib/core/pgn";
 import { track } from "@/lib/analytics";
@@ -271,6 +272,9 @@ export function ReviewView() {
     playMoveSound(mv.san);
   });
 
+  // Always on, but only once a finished game is loaded.
+  const live = useLiveEngine(fen, fen !== null);
+
   if (s.status === "error")
     return (
       <main id="main" className="mx-auto max-w-xl flex-1 p-8">
@@ -318,8 +322,12 @@ export function ReviewView() {
       </main>
     );
 
-  const evalHere = review ? undefined : s.evals[pos];
   const posEval = s.evals[pos];
+  // Eval bar: the live engine, or the game's own analysis while that is still the deeper one.
+  const saved = vari?.at ? undefined : posEval;
+  const liveDepth = live.current?.lines[0]?.depth ?? 0;
+  const barEval =
+    saved && (saved.terminal || (saved.lines[0]?.depth ?? 0) > liveDepth) ? saved : live.current;
   const move = review?.moves[pos - 1];
   const copy = async (what: "pgn" | "fen") => {
     try {
@@ -348,7 +356,6 @@ export function ReviewView() {
         : (game.result === "1-0") === (c === "w")
           ? "1"
           : "0";
-  const text = evalText(posEval ?? evalHere);
 
   const strip = (c: Color) => (
     <div className="flex items-center justify-between gap-2 px-1 py-1.5 text-sm">
@@ -478,7 +485,11 @@ export function ReviewView() {
           >
             {strip(topColor)}
             <div className="grid grid-cols-[22px_1fr] gap-1.5 sm:grid-cols-[26px_1fr] sm:gap-2">
-              <EvalBar winPct={whiteWin(posEval)} text={text} orientation={orientation} />
+              <EvalBar
+                winPct={whiteWin(barEval ?? live.last)}
+                text={evalText(barEval)}
+                orientation={orientation}
+              />
               <div
                 className="relative overflow-hidden rounded-[var(--radius-sm)] shadow-[var(--shadow)]"
                 onPointerDown={(e) => {
@@ -607,7 +618,11 @@ export function ReviewView() {
 
           {/* One column: dissolves so the controls can sit right under the board. */}
           <div className="contents min-w-0 flex-col gap-4 min-[1100px]:flex frozen:gap-3 frozen:overflow-y-auto">
-            <EnginePanel fen={fen} orientation={orientation} />
+            <EngineCard live={live} action={<EngineStatus live={live} />}>
+              <div className="mt-3">
+                <EngineLines live={live} />
+              </div>
+            </EngineCard>
             <section
               aria-label="Review"
               className="flex min-w-0 flex-1 flex-col rounded-[var(--radius-lg)] border border-line bg-panel frozen:min-h-48"

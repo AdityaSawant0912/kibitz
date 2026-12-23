@@ -1,17 +1,11 @@
 "use client";
-// Live engine for the Analyze tab: one dedicated worker, iterative deepening, MultiPV 3.
-// Off until the user presses Start (spec §8.4). Never mounted outside post-game pages.
 import { Chess } from "chess.js";
-import { useEffect, useRef, useState } from "react";
-import type { EngineLine } from "@/lib/core/types";
-import { winPctFromCp } from "@/lib/core/winpct";
+import { useState } from "react";
+import type { Color, EngineLine } from "@/lib/core/types";
 import { EvalBar } from "@/components/review/EvalBar";
-import { useSettings } from "@/lib/settings";
+import { evalText, whiteWin } from "@/components/review/format";
 import { track } from "@/lib/analytics";
-
-type Uci = import("@/lib/engine/uci").UciEngine;
-
-const DEPTHS = [8, 12, 16, 20, 24, 28];
+import { useLiveEngine, type LiveEngine } from "./useLiveEngine";
 
 function lineText(fen: string, l: EngineLine): { score: string; san: string } {
   const score =
@@ -30,67 +24,16 @@ function lineText(fen: string, l: EngineLine): { score: string; san: string } {
   return { score, san: sans.join(" ") };
 }
 
-/** `fen` null = no valid position to search (e.g. while the setup editor is open). */
-export function EnginePanel({ fen, orientation }: { fen: string | null; orientation: "w" | "b" }) {
-  const hashMb = useSettings((s) => s.hashMb);
-  const [on, setOn] = useState(false);
-  const [info, setInfo] = useState<{
-    fen: string;
-    lines: EngineLine[];
-    depth: number;
-    nps: number;
-  } | null>(null);
-  const [error, setError] = useState<string>();
-  const engine = useRef<Uci | null>(null);
-  const [engineTick, setEngineTick] = useState(0);
-
-  // Start/stop the worker with the toggle; free it on unmount.
-  useEffect(() => {
-    if (!on) return;
-    let alive = true;
-    (async () => {
-      const { UciEngine, workerPort, ENGINE_URL } = await import("@/lib/engine");
-      const e = new UciEngine(workerPort(ENGINE_URL));
-      try {
-        await e.init({ hashMb: Math.min(hashMb, 64) });
-      } catch (err) {
-        e.terminate();
-        throw err;
-      }
-      if (alive) engine.current = e;
-      else e.terminate();
-      setEngineTick((t) => t + 1);
-    })().catch((e: Error) => alive && setError(`Engine failed to start: ${e.message}`));
-    return () => {
-      alive = false;
-      engine.current?.terminate();
-      engine.current = null;
-    };
-  }, [on, hashMb]);
-
-  // Re-search whenever the position changes (or the engine becomes ready).
-  useEffect(() => {
-    const e = engine.current;
-    if (!on || !e || !fen) return;
-    const ac = new AbortController();
-    (async () => {
-      for (const depth of DEPTHS) {
-        const r = await e.search(fen, { depth, multipv: 3 }, ac.signal);
-        if (ac.signal.aborted) return;
-        setInfo({ fen, lines: r.lines, depth: r.depth, nps: r.nps });
-      }
-    })().catch((err: Error) => {
-      if (!ac.signal.aborted) setError(`Engine stopped: ${err.message}`); // else: a newer position
-    });
-    return () => ac.abort();
-  }, [fen, on, engineTick]);
-
-  const shown = info && info.fen === fen ? info : null;
-  const best = shown?.lines[0];
-  const white = best
-    ? winPctFromCp(best.mate !== undefined ? (best.mate > 0 ? 10000 : -10000) : (best.scoreCp ?? 0))
-    : 50;
-
+export function EngineCard({
+  live,
+  action,
+  children,
+}: {
+  live: LiveEngine;
+  /** Right of the heading (e.g. an on/off switch). */
+  action?: React.ReactNode;
+  children?: React.ReactNode;
+}) {
   return (
     <section
       aria-labelledby="engine-h"
@@ -100,6 +43,71 @@ export function EnginePanel({ fen, orientation }: { fen: string | null; orientat
         <h2 id="engine-h" className="font-display font-semibold">
           Engine
         </h2>
+        {action}
+      </div>
+      <p className="mt-1 text-xs text-fg-dim">
+        Don&apos;t use engine assistance during live games.
+      </p>
+      {live.error && (
+        <p role="alert" className="mt-2 text-sm text-[var(--danger)]">
+          {live.error}{" "}
+          <button type="button" onClick={live.restart} className="underline underline-offset-2">
+            Restart engine
+          </button>
+        </p>
+      )}
+      {children}
+    </section>
+  );
+}
+
+/** "depth 16 · 370k nodes/s", or what is happening instead. */
+export function EngineStatus({ live }: { live: LiveEngine }) {
+  const pe = live.current;
+  return (
+    <p className="font-mono text-xs text-fg-faint tabular-nums" aria-live="off">
+      {pe?.terminal
+        ? pe.terminal === "checkmate"
+          ? "Checkmate"
+          : "Stalemate"
+        : pe
+          ? `depth ${pe.lines[0]?.depth ?? 0} · ${Math.round(live.nps / 1000)}k nodes/s`
+          : live.error
+            ? "stopped"
+            : "thinking…"}
+    </p>
+  );
+}
+
+/** Up to three best lines. Keeps the height of three so the page doesn't jump. */
+export function EngineLines({ live }: { live: LiveEngine }) {
+  const pe = live.current;
+  return (
+    <ol className="flex min-h-18 flex-col gap-1.5">
+      {pe?.lines.map((l) => {
+        const t = lineText(pe.fen, l);
+        return (
+          <li key={l.multipv} className="flex gap-2 text-sm">
+            <span className="w-14 shrink-0 font-mono font-semibold tabular-nums">{t.score}</span>
+            <span className="truncate font-mono text-fg-dim">{t.san}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/**
+ * Analyze tab: off until the user presses the switch (spec §8.4), with its own eval bar.
+ * `fen` null = no valid position to search (e.g. while the setup editor is open).
+ */
+export function EnginePanel({ fen, orientation }: { fen: string | null; orientation: Color }) {
+  const [on, setOn] = useState(false);
+  const live = useLiveEngine(fen, on);
+  return (
+    <EngineCard
+      live={live}
+      action={
         <button
           type="button"
           role="switch"
@@ -108,22 +116,14 @@ export function EnginePanel({ fen, orientation }: { fen: string | null; orientat
           onClick={() => {
             setOn((v) => !v);
             track("engine.toggle", { on: !on });
-            setInfo(null);
-            setError(undefined);
+            live.restart();
           }}
           className={`rounded-full px-4 py-1.5 text-sm font-medium ${on ? "bg-accent text-[var(--accent-fg)]" : "border border-line text-fg-dim hover:text-fg"}`}
         >
           <span aria-hidden="true">{on ? "On" : "Off"}</span>
         </button>
-      </div>
-      <p className="mt-1 text-xs text-fg-dim">
-        Don&apos;t use engine assistance during live games.
-      </p>
-      {error && (
-        <p role="alert" className="mt-2 text-sm text-[var(--danger)]">
-          {error}
-        </p>
-      )}
+      }
+    >
       {on && !fen && (
         <p className="mt-3 text-sm text-fg-dim">Paused while you edit the position.</p>
       )}
@@ -131,33 +131,17 @@ export function EnginePanel({ fen, orientation }: { fen: string | null; orientat
         <div className="mt-3 grid grid-cols-[18px_1fr] gap-3">
           <div className="h-28">
             <EvalBar
-              winPct={white}
-              text={best ? lineText(fen, best).score : "…"}
+              winPct={whiteWin(live.current ?? live.last)}
+              text={evalText(live.current)}
               orientation={orientation}
             />
           </div>
-          <div className="min-w-0">
-            <p className="mb-2 font-mono text-xs text-fg-faint tabular-nums" aria-live="off">
-              {shown
-                ? `depth ${shown.depth} · ${Math.round(shown.nps / 1000)}k nodes/s`
-                : "thinking…"}
-            </p>
-            <ol className="flex flex-col gap-1.5">
-              {(shown?.lines ?? []).map((l) => {
-                const t = lineText(fen, l);
-                return (
-                  <li key={l.multipv} className="flex gap-2 text-sm">
-                    <span className="w-14 shrink-0 font-mono font-semibold tabular-nums">
-                      {t.score}
-                    </span>
-                    <span className="truncate font-mono text-fg-dim">{t.san}</span>
-                  </li>
-                );
-              })}
-            </ol>
+          <div className="flex min-w-0 flex-col gap-2">
+            <EngineStatus live={live} />
+            <EngineLines live={live} />
           </div>
         </div>
       )}
-    </section>
+    </EngineCard>
   );
 }

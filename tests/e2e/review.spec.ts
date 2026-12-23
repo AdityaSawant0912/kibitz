@@ -178,6 +178,32 @@ test("board input: select, drag, illegal drop, position changing mid-drag", asyn
   await page.mouse.up();
 });
 
+test("live engine: always on, eval bar follows your own line", async ({ page }) => {
+  test.setTimeout(120_000);
+  await mockApi(page);
+  await page.goto(`/review/${gameId}?u=hikaru&t=${firstChess.end_time}`);
+  const engine = page.getByRole("region", { name: "Engine" });
+  await expect(engine.getByText(/depth \d+/)).toBeVisible({ timeout: 30_000 }); // nothing to press
+  await expect(engine.getByRole("switch")).toHaveCount(0);
+  await expect(engine.getByRole("listitem")).toHaveCount(3);
+  const bar = page.getByRole("meter", { name: "Evaluation" });
+  await expect(bar).toHaveCount(1); // beside the board only
+
+  const play = async (from: string, to: string) => {
+    await page.locator(`[data-square="${from}"]`).click();
+    await page.locator(`[data-square="${to}"]`).click();
+  };
+  await play("f2", "f3");
+  await expect(page.getByRole("img", { name: /Your line: position after f3/ })).toBeVisible();
+  await expect(bar).toHaveAttribute("aria-valuetext", /^[+−]?\d+\.\d /, { timeout: 15_000 });
+  await play("e7", "e5");
+  await play("g2", "g4");
+  await expect(bar).toHaveAttribute("aria-valuetext", /^−M1 /, { timeout: 15_000 });
+  await play("d8", "h4");
+  await expect(bar).toHaveAttribute("aria-valuetext", "0-1 (White 0%)");
+  await expect(engine.getByText("Checkmate")).toBeVisible();
+});
+
 const SIZES = [
   { name: "1440", width: 1440, height: 900 },
   { name: "1024", width: 1024, height: 768 },

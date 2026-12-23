@@ -13,6 +13,7 @@ export function fakeEngineFactory(
     crashOnFen?: string;
     crashTimes?: number;
     score?: (fen: string) => number;
+    depth?: (fen: string) => number;
     /** First N spawned engines crash during the `uci` handshake. */
     crashOnInit?: number;
     /** Ignore `stop` (simulates a hung worker). */
@@ -36,9 +37,10 @@ export function fakeEngineFactory(
     const emit = (l: string) => queueMicrotask(() => !dead && lineCb(l));
     const finish = () => {
       const s = opts.score?.(fen) ?? 10;
+      const d = opts.depth?.(fen) ?? 5;
       for (let k = 1; k <= multipv; k++) {
         emit(
-          `info depth 5 seldepth 7 multipv ${k} score cp ${s - (k - 1) * 50} nodes 1000 nps 50000 pv e2e4 e7e5`,
+          `info depth ${d} seldepth 7 multipv ${k} score cp ${s - (k - 1) * 50} nodes 1000 nps 50000 pv e2e4 e7e5`,
         );
       }
       emit("bestmove e2e4");

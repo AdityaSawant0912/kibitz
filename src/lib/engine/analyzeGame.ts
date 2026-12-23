@@ -19,13 +19,14 @@ export const epd = (fen: string) => fen.split(" ").slice(0, 4).join(" ");
 /** n+1 positions: before ply 0 … after the last ply. */
 export function gamePositions(game: ParsedGame): PositionInfo[] {
   const fens = [game.initialFen, ...game.plies.map((p) => p.fenAfter)];
-  return fens.map((fen, index) => {
-    const c = new Chess(fen);
-    const legalMoveCount = c.moves().length;
-    const terminal =
-      legalMoveCount === 0 ? (c.isCheckmate() ? "checkmate" : "stalemate") : undefined;
-    return { index, fen, legalMoveCount, terminal };
-  });
+  return fens.map(positionInfo);
+}
+
+export function positionInfo(fen: string, index: number): PositionInfo {
+  const c = new Chess(fen);
+  const legalMoveCount = c.moves().length;
+  const terminal = legalMoveCount === 0 ? (c.isCheckmate() ? "checkmate" : "stalemate") : undefined;
+  return { index, fen, legalMoveCount, terminal };
 }
 
 export interface AnalyzeOptions {
