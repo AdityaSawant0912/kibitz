@@ -13,6 +13,7 @@ import { useMoveInput } from "@/components/analyze/useMoveInput";
 import { toPgn } from "@/lib/core/pgn";
 import { track } from "@/lib/analytics";
 import { LABEL_META, LabelGlyph } from "@/components/labels/LabelGlyph";
+import { Captured } from "@/components/review/Captured";
 import { EvalBar } from "@/components/review/EvalBar";
 import { EvalGraph } from "@/components/review/EvalGraph";
 import { KeyMoments } from "@/components/review/KeyMoments";
@@ -24,6 +25,7 @@ import { evalText, fmtClock, moveNo, whiteWin } from "@/components/review/format
 import { useReviewSession } from "@/lib/analysis/session";
 import { engineSettings, useSettings } from "@/lib/settings";
 import { playMoveSound, playSound } from "@/lib/sound";
+import { materialBalance } from "@/lib/core/sacrifice";
 import type { Color, ParsedGame } from "@/lib/core/types";
 import { evalSettingsHash } from "@/lib/core/keys";
 
@@ -251,6 +253,16 @@ export function ReviewView() {
     [review, s.evals, n],
   );
 
+  const gameMoves = useMemo(
+    () =>
+      game
+        ? playLine(
+            game.initialFen,
+            game.plies.map((p) => p.san),
+          ).moves
+        : [],
+    [game],
+  );
   const ply = plies?.[pos - 1];
   const line = vari ? playLine(baseFen(vari.base), vari.moves.slice(0, vari.at)) : null;
   const lineLast = line?.moves.at(-1);
@@ -357,8 +369,10 @@ export function ReviewView() {
           ? "1"
           : "0";
 
+  /** Moves that led to the position on the board (your own line included). */
+  const played = [...gameMoves.slice(0, pos), ...(line?.moves ?? [])];
   const strip = (c: Color) => (
-    <div className="flex items-center justify-between gap-2 px-1 py-1.5 text-sm">
+    <div className="@container flex items-center justify-between gap-2 px-1 py-1.5 text-sm">
       <span className="flex min-w-0 items-center gap-2">
         <span
           aria-hidden
@@ -366,9 +380,16 @@ export function ReviewView() {
         />
         <span className="truncate font-medium">{player(c).name}</span>
         {player(c).rating && (
-          <span className="font-mono text-xs text-fg-dim tabular-nums">{player(c).rating}</span>
+          <span className="font-mono text-xs text-fg-dim tabular-nums @max-xs:hidden">
+            {player(c).rating}
+          </span>
         )}
         <span className="font-mono text-xs text-fg-faint">{resultFor(c)}</span>
+        <Captured
+          by={c}
+          pieces={played.flatMap((m) => (m.color === c && m.captured ? [m.captured] : []))}
+          lead={materialBalance(fen, c).balance}
+        />
       </span>
       <span className="rounded bg-panel-2 px-2 py-0.5 font-mono text-sm tabular-nums">
         {fmtClock(clockAt(game, pos, c)) || "—"}

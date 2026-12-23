@@ -218,6 +218,54 @@ test("live engine: always on, eval bar follows your own line", async ({ page }) 
   await expect(engine.getByText("Checkmate")).toBeVisible();
 });
 
+test("captured pieces and material lead beside the names", async ({ page }) => {
+  await mockApi(page);
+  await page.goto(`/review/${gameId}?u=hikaru&t=${firstChess.end_time}`);
+  await expect(page.getByRole("img", { name: /Starting position/ })).toBeVisible({
+    timeout: 15_000,
+  });
+  const captured = page.getByRole("img", { name: /^Captured by/ });
+  const ahead = page.getByText(/^\+\d+ points? ahead$/);
+  const play = async (from: string, to: string) => {
+    await page.locator(`[data-square="${from}"]`).click();
+    await page.locator(`[data-square="${to}"]`).click();
+  };
+  await play("e2", "e4");
+  await play("d7", "d5");
+  await expect(page.getByRole("img", { name: /position after d5/ })).toBeVisible();
+  await expect(captured).toHaveCount(0);
+  await expect(ahead).toHaveCount(0);
+  await play("e4", "d5");
+  await expect(page.getByRole("img", { name: "Captured by White: 1 pawn" })).toBeVisible();
+  await expect(captured).toHaveCount(1);
+  await expect(ahead).toHaveText(["+1 point ahead"]); // only the side that is ahead, never "−1"
+  await play("d8", "d5");
+  await expect(page.getByRole("img", { name: "Captured by Black: 1 pawn" })).toBeVisible();
+  await expect(ahead).toHaveCount(0); // level again
+  await play("b1", "c3");
+  await play("d5", "e5");
+  await play("f1", "e2");
+  await play("e5", "c3");
+  await expect(
+    page.getByRole("img", { name: "Captured by Black: 1 pawn, 1 knight" }),
+  ).toBeVisible();
+  await expect(ahead).toHaveText(["+3 points ahead"]);
+  await page.keyboard.press("Home"); // leaves the side line
+  await expect(captured).toHaveCount(0);
+
+  // Phone, end of the game (most captures): the names still have room.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.keyboard.press("End");
+  await expect(captured).toHaveCount(2);
+  for (const name of [firstChess.white.username, firstChess.black.username]) {
+    const box = await page
+      .getByRole("region", { name: "Board" })
+      .getByText(name, { exact: true })
+      .boundingBox();
+    expect(box!.width, name).toBeGreaterThan(40);
+  }
+});
+
 test("phone: long engine lines don't widen the page", async ({ page }) => {
   await mockApi(page);
   await page.setViewportSize({ width: 390, height: 844 });
