@@ -17,16 +17,7 @@ const TALLY: Label[] = [
 ];
 const PHASES: Phase[] = ["opening", "middlegame", "endgame"];
 
-export function Summary({
-  review,
-  game,
-  graph,
-}: {
-  review?: GameReview;
-  game: ParsedGame;
-  /** Compact eval graph, shown under the accuracy cards. */
-  graph?: React.ReactNode;
-}) {
+export function Summary({ review, game }: { review?: GameReview; game: ParsedGame }) {
   const side = (c: Color) => (c === "w" ? game.white : game.black);
   const s = review?.summary;
   return (
@@ -59,8 +50,6 @@ export function Summary({
           </div>
         ))}
       </div>
-
-      {graph}
 
       <section aria-labelledby="phase-h">
         <h3 id="phase-h" className="mb-2 text-xs font-semibold tracking-wide text-fg-dim uppercase">

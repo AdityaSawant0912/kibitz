@@ -478,7 +478,7 @@ export function ReviewView() {
       {/* Frozen: the board is sized from the height left over here (8.75rem = name strips + move
           info), and the side column takes the remaining width. */}
       <div className="frozen:min-h-0 frozen:flex-1 frozen:[container-type:size]">
-        <div className="grid gap-4 [--board-w:min(calc(100svh-17rem),720px)] min-[1100px]:grid-cols-[minmax(0,calc(var(--board-w)+2rem))_minmax(380px,1fr)] frozen:h-full frozen:grid-rows-[minmax(0,1fr)] frozen:[--board-w:min(calc(100cqh-8.75rem),720px)]">
+        <div className="grid grid-cols-1 gap-4 [--board-w:min(calc(100svh-17rem),720px)] min-[1100px]:grid-cols-[minmax(0,calc(var(--board-w)+2rem))_minmax(380px,1fr)] frozen:h-full frozen:grid-rows-[minmax(0,1fr)] frozen:[--board-w:min(calc(100cqh-8.75rem),720px)]">
           <section
             aria-label="Board"
             className="mx-auto w-full max-w-[calc(var(--board-w)+2rem)] min-w-0 max-[1099px]:-order-2"
@@ -623,9 +623,18 @@ export function ReviewView() {
                 <EngineLines live={live} />
               </div>
             </EngineCard>
+            <section aria-label="Evaluation graph" className="min-w-0">
+              <EvalGraph
+                winPcts={winPcts}
+                moves={review?.moves}
+                phases={review?.phaseBoundaries}
+                current={pos}
+                onSelect={go}
+              />
+            </section>
             <section
               aria-label="Review"
-              className="flex min-w-0 flex-1 flex-col rounded-[var(--radius-lg)] border border-line bg-panel frozen:min-h-48"
+              className="flex min-w-0 flex-1 flex-col rounded-[var(--radius-lg)] border border-line bg-panel frozen:min-h-44"
             >
               <div
                 role="tablist"
@@ -672,20 +681,7 @@ export function ReviewView() {
                   className="min-h-0 flex-1 overflow-y-auto p-4 min-[1100px]:max-h-[calc(var(--board-w)+6rem)] frozen:max-h-none"
                 >
                   {tab !== t.id ? null : t.id === "summary" ? (
-                    <Summary
-                      review={review}
-                      game={game}
-                      graph={
-                        <EvalGraph
-                          compact
-                          winPcts={winPcts}
-                          moves={review?.moves}
-                          phases={review?.phaseBoundaries}
-                          current={pos}
-                          onSelect={go}
-                        />
-                      }
-                    />
+                    <Summary review={review} game={game} />
                   ) : t.id === "moves" ? (
                     <MoveList
                       plies={game.plies}
@@ -786,16 +782,6 @@ export function ReviewView() {
           </div>
         </div>
       </div>
-
-      <section aria-label="Evaluation graph" className="mt-4 frozen:mt-3">
-        <EvalGraph
-          winPcts={winPcts}
-          moves={review?.moves}
-          phases={review?.phaseBoundaries}
-          current={pos}
-          onSelect={go}
-        />
-      </section>
     </main>
   );
 }
