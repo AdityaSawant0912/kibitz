@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { Chess } from "chess.js";
 import { readFileSync } from "node:fs";
 
 // chess.com Published-Data API mocked with recorded responses (no network).
@@ -73,6 +74,134 @@ test("games list → review: progressive analysis, labels, keyboard, a11y", asyn
   await page.getByRole("heading", { level: 1 }).focus();
   await page.keyboard.press("ArrowLeft");
   await expect(page.getByRole("img", { name: /Starting position/ })).toBeVisible();
+});
+
+test("desktop: page is frozen; stepping scrolls only the move list", async ({ page }) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/review/${gameId}?u=hikaru&t=${firstChess.end_time}`);
+  await expect(page.getByRole("img", { name: /Starting position/ })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.locator("body > footer")).toBeHidden();
+  await page.keyboard.press("ArrowRight"); // switches to the Moves tab
+  await page.keyboard.press("End");
+  const last = page.locator('ol[aria-label="Moves"] [aria-current="true"]');
+  await expect(last).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  for (const height of [900, 700, 620]) {
+    await page.setViewportSize({ width: 1440, height });
+    const over = await page.evaluate(() => {
+      const main = document.querySelector("#main")!;
+      return Math.max(
+        document.documentElement.scrollHeight - window.innerHeight,
+        main.scrollHeight - main.clientHeight,
+      );
+    });
+    expect(over, `overflow at ${height}px`).toBeLessThanOrEqual(0);
+  }
+  // Controls sit under the review panel, not under the board.
+  const panel = (await page.getByRole("region", { name: "Review" }).boundingBox())!;
+  const next = (await page.getByRole("button", { name: "Next move (→)" }).boundingBox())!;
+  expect(next.y).toBeGreaterThanOrEqual(panel.y + panel.height);
+  expect(next.x).toBeGreaterThanOrEqual(panel.x);
+  // Other pages get their footer and scrolling back (Next keeps the review page mounted, hidden).
+  await page.getByRole("link", { name: "Settings" }).first().click();
+  await expect(page).toHaveURL(/\/settings/);
+  await expect(page.locator("body > footer")).toBeVisible();
+  expect(await page.evaluate(() => getComputedStyle(document.body).overflowY)).not.toBe("hidden");
+});
+
+test("board input: select, drag, illegal drop, position changing mid-drag", async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (e) => pageErrors.push(e.message));
+  await mockApi(page);
+  await page.goto(`/review/${gameId}?u=hikaru&t=${firstChess.end_time}`);
+  await expect(page.getByRole("img", { name: /Starting position/ })).toBeVisible({
+    timeout: 15_000,
+  });
+  const sq = (s: string) => page.locator(`[data-square="${s}"]`);
+  const selected = page.locator('[data-square][aria-pressed="true"]');
+  const moveTo = async (s: string) => {
+    const b = (await sq(s).boundingBox())!;
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 5 });
+  };
+  const drag = async (from: string, to: string) => {
+    await moveTo(from);
+    await page.mouse.down();
+    await moveTo(to);
+    await page.mouse.up();
+  };
+  const pgn = new Chess();
+  pgn.loadPgn(firstChess.pgn);
+  const first = pgn.history({ verbose: true })[0];
+  await sq("h2").click();
+  await expect(selected).toHaveCount(1);
+  await expect(sq("h4")).toHaveAttribute("aria-label", /legal move/);
+  await page.keyboard.press("ArrowRight");
+  await expect(selected).toHaveCount(0);
+  await page.keyboard.press("ArrowLeft"); // same position again: still nothing selected
+  await expect(page.getByRole("img", { name: /Starting position/ })).toBeVisible();
+  await expect(selected).toHaveCount(0);
+
+  await drag("h2", "h6"); // illegal
+  await expect(page.getByRole("img", { name: /Starting position/ })).toBeVisible();
+  await expect(selected).toHaveCount(0);
+  await drag("h2", "h3"); // legal, not the game's move
+  await expect(page.getByRole("img", { name: /Your line: position after h3/ })).toBeVisible();
+  await page.keyboard.press("Home");
+
+  await drag(first.from, first.to); // the game's own move: follows the game, no side line
+  await expect(page.getByRole("img", { name: /^Position after 1\. / })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back to game" })).toHaveCount(0);
+  await page.keyboard.press("Home");
+
+  // The dragged piece leaves its square (→ plays the game's move): the drag ends, no crash.
+  await moveTo(first.from);
+  await page.mouse.down();
+  await moveTo("e5");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("img", { name: /^Position after 1\. / })).toBeVisible();
+  await moveTo("h5");
+  await page.mouse.up();
+  expect(pageErrors).toEqual([]);
+  await page.keyboard.press("Home");
+
+  // Picking a piece up pauses autoplay.
+  const play = page.getByRole("button", { name: "Play / pause (Space)" });
+  await play.click();
+  await expect(play).toHaveAttribute("aria-pressed", "true");
+  await moveTo("h2");
+  await page.mouse.down();
+  await moveTo("h4");
+  await expect(play).toHaveAttribute("aria-pressed", "false");
+  await page.mouse.up();
+});
+
+test("live engine: always on, eval bar follows your own line", async ({ page }) => {
+  test.setTimeout(120_000);
+  await mockApi(page);
+  await page.goto(`/review/${gameId}?u=hikaru&t=${firstChess.end_time}`);
+  const engine = page.getByRole("region", { name: "Engine" });
+  await expect(engine.getByText(/depth \d+/)).toBeVisible({ timeout: 30_000 }); // nothing to press
+  await expect(engine.getByRole("switch")).toHaveCount(0);
+  await expect(engine.getByRole("listitem")).toHaveCount(3);
+  const bar = page.getByRole("meter", { name: "Evaluation" });
+  await expect(bar).toHaveCount(1); // beside the board only
+
+  const play = async (from: string, to: string) => {
+    await page.locator(`[data-square="${from}"]`).click();
+    await page.locator(`[data-square="${to}"]`).click();
+  };
+  await play("f2", "f3");
+  await expect(page.getByRole("img", { name: /Your line: position after f3/ })).toBeVisible();
+  await expect(bar).toHaveAttribute("aria-valuetext", /^[+−]?\d+\.\d /, { timeout: 15_000 });
+  await play("e7", "e5");
+  await play("g2", "g4");
+  await expect(bar).toHaveAttribute("aria-valuetext", /^−M1 /, { timeout: 15_000 });
+  await play("d8", "h4");
+  await expect(bar).toHaveAttribute("aria-valuetext", "0-1 (White 0%)");
+  await expect(engine.getByText("Checkmate")).toBeVisible();
 });
 
 const SIZES = [

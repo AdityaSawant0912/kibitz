@@ -47,7 +47,7 @@ export function EvalGraph({
   };
 
   return (
-    <div className={`relative w-full select-none ${compact ? "h-16" : "h-28 sm:h-32"}`}>
+    <div className={`relative w-full select-none ${compact ? "h-16" : "h-28 sm:h-32 frozen:h-16"}`}>
       <div
         className="absolute inset-0 cursor-crosshair overflow-hidden rounded-[var(--radius)] border border-line bg-[var(--eval-black)]"
         onPointerDown={pick}

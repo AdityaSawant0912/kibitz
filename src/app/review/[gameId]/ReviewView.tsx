@@ -3,11 +3,13 @@
 import { parseGameUrl } from "@/lib/core/pgn";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Chess, type Square } from "chess.js";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Chess } from "chess.js";
 import { Board, slidesFor, type Arrow, type Slide } from "@/components/board/Board";
-import { EnginePanel } from "@/components/analyze/EnginePanel";
+import { EngineCard, EngineLines, EngineStatus } from "@/components/analyze/EnginePanel";
 import { piecesOf, PromotionPicker, SquareOverlay } from "@/components/analyze/SquareOverlay";
+import { useLiveEngine } from "@/components/analyze/useLiveEngine";
+import { useMoveInput } from "@/components/analyze/useMoveInput";
 import { toPgn } from "@/lib/core/pgn";
 import { track } from "@/lib/analytics";
 import { LABEL_META, LabelGlyph } from "@/components/labels/LabelGlyph";
@@ -89,6 +91,15 @@ export function ReviewView() {
   const user = search.get("u") ?? undefined;
   const endTime = Number(search.get("t")) || undefined;
 
+  // Page chrome for globals.css. An effect, not a :has() selector: Next keeps this page mounted
+  // but hidden after navigation, and only effects are undone then.
+  useLayoutEffect(() => {
+    document.body.dataset.review = "";
+    return () => {
+      delete document.body.dataset.review;
+    };
+  }, []);
+
   const [pos, setPos] = useState(0);
   const posRef = useRef(0);
   useEffect(() => {
@@ -124,13 +135,9 @@ export function ReviewView() {
   useEffect(() => {
     variRef.current = vari;
   }, [vari]);
-  const [selected, setSelected] = useState<string>();
-  const [dragging, setDragging] = useState<string>();
   /** A piece drag happened: the board's swipe-to-step must ignore that pointer. */
   const dragged = useRef(false);
   const [copied, setCopied] = useState<"pgn" | "fen">();
-  /** A promotion waiting for its piece choice. */
-  const [promo, setPromo] = useState<{ from: string; to: string; dropped: boolean }>();
 
   const userIsBlack = !!user && game?.black.name.toLowerCase() === user.toLowerCase();
   const orientation: Color = (flipped ?? userIsBlack) ? "b" : "w";
@@ -152,11 +159,10 @@ export function ReviewView() {
         playSound("move");
       } else setSlides([]);
       setVari(null); // any game navigation leaves your own line
-      setSelected(undefined);
       setPos(next);
       if (next >= n) setPlaying(false); // reaching the end disarms autoplay
     },
-    [n, plies, setPos, setPlaying, setSlides, setTab, setVari, setSelected],
+    [n, plies, setPos, setPlaying, setSlides, setTab, setVari],
   );
   const baseFen = useCallback(
     (base: number) => (base > 0 ? plies![base - 1].fenAfter : game!.initialFen),
@@ -180,10 +186,9 @@ export function ReviewView() {
         if (d > 0) playMoveSound(mv.san);
         else playSound("move");
       }
-      setSelected(undefined);
       setVari({ ...v, at });
     },
-    [baseFen, setVari, setSlides, setSelected],
+    [baseFen, setVari, setSlides],
   );
   const isPlaying = playing && pos < n;
 
@@ -246,6 +251,30 @@ export function ReviewView() {
     [review, s.evals, n],
   );
 
+  const ply = plies?.[pos - 1];
+  const line = vari ? playLine(baseFen(vari.base), vari.moves.slice(0, vari.at)) : null;
+  const lineLast = line?.moves.at(-1);
+  const fen = line?.chess.fen() ?? ply?.fenAfter ?? game?.initialFen ?? null;
+  /** Your move on the board: follows the game (or your line) if it matches, else branches. */
+  const moveInput = useMoveInput(fen, (mv, dropped) => {
+    const inGame = !vari && plies?.[pos]?.san === mv.san;
+    if (inGame || (vari && vari.moves[vari.at] === mv.san)) {
+      if (inGame) go(pos + 1);
+      else stepVar(1);
+      if (dropped) setSlides([]);
+      return;
+    }
+    if (!vari) track("line.start", { ply: pos });
+    const moves = vari ? [...vari.moves.slice(0, vari.at), mv.san] : [mv.san];
+    setVari({ base: vari?.base ?? pos, moves, at: moves.length });
+    setSlides(dropped ? [] : slidesFor(mv.from + mv.to, mv.san));
+    setPlaying(false);
+    playMoveSound(mv.san);
+  });
+
+  // Always on, but only once a finished game is loaded.
+  const live = useLiveEngine(fen, fen !== null);
+
   if (s.status === "error")
     return (
       <main id="main" className="mx-auto max-w-xl flex-1 p-8">
@@ -273,7 +302,7 @@ export function ReviewView() {
       </main>
     );
 
-  if (!game)
+  if (!game || !fen)
     return (
       <main id="main" className="mx-auto w-full max-w-[1400px] flex-1 p-4 lg:p-6" aria-busy="true">
         <h1 ref={headingRef} tabIndex={-1} className="sr-only">
@@ -286,56 +315,20 @@ export function ReviewView() {
           </p>
         )}
         <div className="mb-4 h-10 w-80 max-w-full animate-pulse rounded bg-panel" />
-        <div className="grid gap-4 min-[1100px]:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="grid gap-4 min-[1100px]:grid-cols-[minmax(0,752px)_minmax(380px,1fr)]">
           <div className="aspect-square w-full max-w-[min(80vh,720px)] animate-pulse rounded bg-panel" />
           <div className="h-96 animate-pulse rounded bg-panel" />
         </div>
       </main>
     );
 
-  const evalHere = review ? undefined : s.evals[pos];
   const posEval = s.evals[pos];
+  // Eval bar: the live engine, or the game's own analysis while that is still the deeper one.
+  const saved = vari?.at ? undefined : posEval;
+  const liveDepth = live.current?.lines[0]?.depth ?? 0;
+  const barEval =
+    saved && (saved.terminal || (saved.lines[0]?.depth ?? 0) > liveDepth) ? saved : live.current;
   const move = review?.moves[pos - 1];
-  const ply = game.plies[pos - 1];
-  const gameFen = ply ? ply.fenAfter : game.initialFen;
-  const line = vari ? playLine(baseFen(vari.base), vari.moves.slice(0, vari.at)) : null;
-  const lineLast = line?.moves.at(-1);
-  const fen = line ? line.chess.fen() : gameFen;
-  const live = line?.chess ?? new Chess(gameFen);
-  const targets = selected
-    ? new Set(live.moves({ square: selected as Square, verbose: true }).map((m) => m.to as string))
-    : undefined;
-  /** Your move on the board: follows the game (or your line) if it matches, else branches. */
-  const play = (from: string, to: string, dropped: boolean, promotion?: string) => {
-    const c = new Chess(fen);
-    const legal = c.moves({ square: from as Square, verbose: true }).find((m) => m.to === to);
-    if (!legal) return; // illegal: ignore
-    if (legal.promotion && !promotion) return setPromo({ from, to, dropped }); // ask first
-    const mv = c.move({ from, to, promotion });
-    setSelected(undefined);
-    if (!vari && game.plies[pos]?.san === mv.san) {
-      go(pos + 1);
-      if (dropped) setSlides([]);
-      return;
-    }
-    if (vari && vari.moves[vari.at] === mv.san) {
-      stepVar(1);
-      if (dropped) setSlides([]);
-      return;
-    }
-    if (!vari) track("line.start", { ply: pos });
-    const moves = vari ? [...vari.moves.slice(0, vari.at), mv.san] : [mv.san];
-    setVari({ base: vari?.base ?? pos, moves, at: moves.length });
-    setSlides(dropped ? [] : slidesFor(mv.from + mv.to, mv.san));
-    setPlaying(false);
-    playMoveSound(mv.san);
-  };
-  const onSquare = (sq: string) => {
-    const piece = live.get(sq as Square);
-    if (selected && selected !== sq && targets?.has(sq)) play(selected, sq, false);
-    else if (piece && piece.color === live.turn()) setSelected(sq === selected ? undefined : sq);
-    else setSelected(undefined);
-  };
   const copy = async (what: "pgn" | "fen") => {
     try {
       await navigator.clipboard.writeText(what === "pgn" ? toPgn(game) : fen);
@@ -363,7 +356,6 @@ export function ReviewView() {
         : (game.result === "1-0") === (c === "w")
           ? "1"
           : "0";
-  const text = evalText(posEval ?? evalHere);
 
   const strip = (c: Color) => (
     <div className="flex items-center justify-between gap-2 px-1 py-1.5 text-sm">
@@ -390,8 +382,11 @@ export function ReviewView() {
     "h-9 rounded-[var(--radius-sm)] border border-line bg-panel px-3 text-xs text-fg hover:bg-panel-2 focus-visible:outline-2 focus-visible:outline-[var(--focus)]";
 
   return (
-    <main id="main" className="mx-auto w-full max-w-[1400px] flex-1 p-3 sm:p-4 lg:p-6">
-      <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <main
+      id="main"
+      className="mx-auto w-full max-w-[1400px] flex-1 p-3 sm:p-4 lg:p-6 frozen:flex frozen:min-h-0 frozen:flex-col frozen:py-3"
+    >
+      <header className="mb-4 flex frozen:mb-3 flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h1
             ref={headingRef}
@@ -480,309 +475,319 @@ export function ReviewView() {
         </div>
       </header>
 
-      <div className="grid gap-4 [--board-w:min(calc(100svh-17rem),720px)] min-[1100px]:grid-cols-[minmax(0,calc(var(--board-w)+2rem))_380px] min-[1100px]:justify-center">
-        <section
-          aria-label="Board"
-          className="mx-auto w-full max-w-[calc(var(--board-w)+2rem)] min-w-0"
-        >
-          {strip(topColor)}
-          <div className="grid grid-cols-[22px_1fr] gap-1.5 sm:grid-cols-[26px_1fr] sm:gap-2">
-            <EvalBar winPct={whiteWin(posEval)} text={text} orientation={orientation} />
-            <div
-              className="relative overflow-hidden rounded-[var(--radius-sm)] shadow-[var(--shadow)]"
-              onPointerDown={(e) => {
-                swipe.current = e.clientX;
-                dragged.current = false;
-              }}
-              onPointerUp={(e) => {
-                if (swipe.current === null || dragged.current) return;
-                const dx = e.clientX - swipe.current;
-                swipe.current = null;
-                if (Math.abs(dx) > 40)
-                  if (vari) stepVar(dx < 0 ? 1 : -1);
-                  else go(pos + (dx < 0 ? 1 : -1));
-              }}
-            >
-              <Board
-                fen={fen}
+      {/* Frozen: the board is sized from the height left over here (8.75rem = name strips + move
+          info), and the side column takes the remaining width. */}
+      <div className="frozen:min-h-0 frozen:flex-1 frozen:[container-type:size]">
+        <div className="grid gap-4 [--board-w:min(calc(100svh-17rem),720px)] min-[1100px]:grid-cols-[minmax(0,calc(var(--board-w)+2rem))_minmax(380px,1fr)] frozen:h-full frozen:grid-rows-[minmax(0,1fr)] frozen:[--board-w:min(calc(100cqh-8.75rem),720px)]">
+          <section
+            aria-label="Board"
+            className="mx-auto w-full max-w-[calc(var(--board-w)+2rem)] min-w-0 max-[1099px]:-order-2"
+          >
+            {strip(topColor)}
+            <div className="grid grid-cols-[22px_1fr] gap-1.5 sm:grid-cols-[26px_1fr] sm:gap-2">
+              <EvalBar
+                winPct={whiteWin(barEval ?? live.last)}
+                text={evalText(barEval)}
                 orientation={orientation}
-                coordinates={prefs.coordinates}
-                lastMove={
-                  line
-                    ? lineLast
-                      ? { from: lineLast.from, to: lineLast.to }
-                      : undefined
-                    : uciSquares(ply?.uci)
-                }
-                slides={slides}
-                hide={dragging}
-                arrows={arrows}
-                badge={
-                  !vari && move && ply
-                    ? { square: ply.uci.slice(2, 4), label: move.label }
-                    : undefined
-                }
-                label={
-                  lineLast
-                    ? `Your line: position after ${lineLast.san}`
-                    : ply
-                      ? `Position after ${moveNo(ply.index)} ${ply.san}`
-                      : "Starting position"
-                }
               />
-              <SquareOverlay
-                pieces={piecesOf(fen)}
-                orientation={orientation}
-                selected={selected}
-                targets={targets}
-                onSquare={onSquare}
-                canDrag={(sq) => live.get(sq as Square)?.color === live.turn()}
-                onDragStart={(sq) => {
-                  dragged.current = true;
-                  setDragging(sq);
-                  setSelected(sq);
+              <div
+                className="relative overflow-hidden rounded-[var(--radius-sm)] shadow-[var(--shadow)]"
+                onPointerDown={(e) => {
+                  swipe.current = e.clientX;
+                  dragged.current = false;
                 }}
-                onDragEnd={() => setDragging(undefined)}
-                onDrag={(from, to) => play(from, to, true)}
-              />
-              {promo && (
-                <PromotionPicker
-                  color={live.turn()}
-                  onPick={(p) => {
-                    play(promo.from, promo.to, promo.dropped, p);
-                    setPromo(undefined);
-                  }}
-                  onCancel={() => setPromo(undefined)}
+                onPointerUp={(e) => {
+                  if (swipe.current === null || dragged.current) return;
+                  const dx = e.clientX - swipe.current;
+                  swipe.current = null;
+                  if (Math.abs(dx) > 40)
+                    if (vari) stepVar(dx < 0 ? 1 : -1);
+                    else go(pos + (dx < 0 ? 1 : -1));
+                }}
+              >
+                <Board
+                  fen={fen}
+                  orientation={orientation}
+                  coordinates={prefs.coordinates}
+                  lastMove={
+                    line
+                      ? lineLast
+                        ? { from: lineLast.from, to: lineLast.to }
+                        : undefined
+                      : uciSquares(ply?.uci)
+                  }
+                  slides={slides}
+                  hide={moveInput.dragging}
+                  arrows={arrows}
+                  badge={
+                    !vari && move && ply
+                      ? { square: ply.uci.slice(2, 4), label: move.label }
+                      : undefined
+                  }
+                  label={
+                    lineLast
+                      ? `Your line: position after ${lineLast.san}`
+                      : ply
+                        ? `Position after ${moveNo(ply.index)} ${ply.san}`
+                        : "Starting position"
+                  }
                 />
+                <SquareOverlay
+                  pieces={piecesOf(fen)}
+                  orientation={orientation}
+                  {...moveInput.overlay}
+                  onDragStart={(sq) => {
+                    dragged.current = true;
+                    setPlaying(false); // the position must not change under the pointer
+                    moveInput.overlay.onDragStart(sq);
+                  }}
+                />
+                {moveInput.promotion && <PromotionPicker {...moveInput.promotion} />}
+              </div>
+            </div>
+            {strip(orientation)}
+
+            <div
+              className="mt-2 flex min-h-11 items-center gap-3 rounded-[var(--radius)] border border-line bg-panel px-3 py-2 text-sm"
+              aria-live="polite"
+              aria-atomic="true"
+            >
+              {vari ? (
+                <>
+                  <span className="shrink-0 text-xs font-semibold text-accent">Your line</span>
+                  <span className="min-w-0 flex-1 truncate font-mono text-xs">
+                    {playLine(baseFen(vari.base), vari.moves).moves.map((m, i) => {
+                      const ply = vari.base + i;
+                      return (
+                        <button
+                          key={i}
+                          type="button"
+                          onClick={() => {
+                            setSlides([]);
+                            setVari({ ...vari, at: i + 1 });
+                          }}
+                          aria-current={i + 1 === vari.at ? "true" : undefined}
+                          className={`mr-1 rounded px-0.5 ${i + 1 === vari.at ? "bg-panel-2 text-fg" : "text-fg-dim hover:text-fg"}`}
+                        >
+                          {ply % 2 === 0 || i === 0 ? `${moveNo(ply)} ` : ""}
+                          {m.san}
+                        </button>
+                      );
+                    })}
+                  </span>
+                  <button
+                    type="button"
+                    className={`${textBtn} shrink-0`}
+                    onClick={() => {
+                      setVari(null);
+                      setSlides([]);
+                    }}
+                  >
+                    Back to game
+                  </button>
+                </>
+              ) : move && ply ? (
+                <>
+                  <LabelGlyph label={move.label} size={22} />
+                  <span className="font-mono tabular-nums">
+                    {moveNo(ply.index)} {ply.san}
+                  </span>
+                  <span style={{ color: `var(--label-${move.label})` }} className="font-semibold">
+                    {LABEL_META[move.label].name}
+                  </span>
+                  <span className="font-mono text-xs text-fg-dim tabular-nums">
+                    Δ {((move.epAfter - move.epBefore) * 100).toFixed(1)}%
+                  </span>
+                  {move.bestMoveSan && move.bestMoveSan !== move.san && (
+                    <span className="ml-auto text-xs text-fg-dim">
+                      best <span className="font-mono text-fg">{move.bestMoveSan}</span>
+                    </span>
+                  )}
+                </>
+              ) : ply ? (
+                <span className="font-mono text-fg-dim">
+                  {moveNo(ply.index)} {ply.san} · analysing…
+                </span>
+              ) : (
+                <span className="text-fg-dim">
+                  Start position · use ← → to step through the game
+                </span>
               )}
             </div>
-          </div>
-          {strip(orientation)}
-
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              className={navBtn}
-              onClick={() => go(0)}
-              disabled={pos === 0}
-              aria-label="First move (Home)"
-            >
-              ⏮
-            </button>
-            <button
-              type="button"
-              className={navBtn}
-              onClick={() => (vari ? stepVar(-1) : go(pos - 1))}
-              disabled={!vari && pos === 0}
-              aria-label="Previous move (←)"
-            >
-              ◀
-            </button>
-            <button
-              type="button"
-              className={navBtn}
-              onClick={() => setPlaying(pos < n && !isPlaying)}
-              aria-label="Play / pause (Space)"
-              aria-pressed={isPlaying}
-            >
-              {isPlaying ? "❚❚" : "▶"}
-            </button>
-            <button
-              type="button"
-              className={navBtn}
-              onClick={() => (vari ? stepVar(1) : go(pos + 1))}
-              disabled={vari ? vari.at === vari.moves.length : pos === n}
-              aria-label="Next move (→)"
-            >
-              ▶▶
-            </button>
-            <button
-              type="button"
-              className={navBtn}
-              onClick={() => go(n)}
-              disabled={pos === n}
-              aria-label="Last move (End)"
-            >
-              ⏭
-            </button>
-            <button
-              type="button"
-              className={navBtn}
-              onClick={() => setFlipped(orientation === "w")}
-              aria-label="Flip board (F)"
-            >
-              ⇅
-            </button>
-            <button type="button" className={textBtn} onClick={() => copy("pgn")}>
-              {copied === "pgn" ? "Copied" : "Copy PGN"}
-            </button>
-            <button type="button" className={textBtn} onClick={() => copy("fen")}>
-              {copied === "fen" ? "Copied" : "Copy FEN"}
-            </button>
-            <label className="ml-auto flex cursor-pointer items-center gap-2 text-xs text-fg-dim">
-              <input
-                type="checkbox"
-                checked={showAlt}
-                onChange={(e) => setShowAlt(e.target.checked)}
-                className="accent-[var(--accent)]"
-              />
-              2nd line
-            </label>
-          </div>
-
-          <div
-            className="mt-2 flex min-h-11 items-center gap-3 rounded-[var(--radius)] border border-line bg-panel px-3 py-2 text-sm"
-            aria-live="polite"
-            aria-atomic="true"
-          >
-            {vari ? (
-              <>
-                <span className="shrink-0 text-xs font-semibold text-accent">Your line</span>
-                <span className="min-w-0 flex-1 truncate font-mono text-xs">
-                  {playLine(baseFen(vari.base), vari.moves).moves.map((m, i) => {
-                    const ply = vari.base + i;
-                    return (
-                      <button
-                        key={i}
-                        type="button"
-                        onClick={() => {
-                          setSlides([]);
-                          setVari({ ...vari, at: i + 1 });
-                        }}
-                        aria-current={i + 1 === vari.at ? "true" : undefined}
-                        className={`mr-1 rounded px-0.5 ${i + 1 === vari.at ? "bg-panel-2 text-fg" : "text-fg-dim hover:text-fg"}`}
-                      >
-                        {ply % 2 === 0 || i === 0 ? `${moveNo(ply)} ` : ""}
-                        {m.san}
-                      </button>
-                    );
-                  })}
-                </span>
-                <button
-                  type="button"
-                  className={`${textBtn} shrink-0`}
-                  onClick={() => {
-                    setVari(null);
-                    setSlides([]);
-                  }}
-                >
-                  Back to game
-                </button>
-              </>
-            ) : move && ply ? (
-              <>
-                <LabelGlyph label={move.label} size={22} />
-                <span className="font-mono tabular-nums">
-                  {moveNo(ply.index)} {ply.san}
-                </span>
-                <span style={{ color: `var(--label-${move.label})` }} className="font-semibold">
-                  {LABEL_META[move.label].name}
-                </span>
-                <span className="font-mono text-xs text-fg-dim tabular-nums">
-                  Δ {((move.epAfter - move.epBefore) * 100).toFixed(1)}%
-                </span>
-                {move.bestMoveSan && move.bestMoveSan !== move.san && (
-                  <span className="ml-auto text-xs text-fg-dim">
-                    best <span className="font-mono text-fg">{move.bestMoveSan}</span>
-                  </span>
-                )}
-              </>
-            ) : ply ? (
-              <span className="font-mono text-fg-dim">
-                {moveNo(ply.index)} {ply.san} · analysing…
-              </span>
-            ) : (
-              <span className="text-fg-dim">Start position · use ← → to step through the game</span>
-            )}
-          </div>
-        </section>
-
-        <div className="flex min-w-0 flex-col gap-4">
-          <EnginePanel fen={fen} orientation={orientation} />
-          <section
-            aria-label="Review"
-            className="flex min-w-0 flex-1 flex-col rounded-[var(--radius-lg)] border border-line bg-panel"
-          >
-            <div
-              role="tablist"
-              aria-label="Review panels"
-              className="flex border-b border-line px-2"
-            >
-              {TABS.map((t, i) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="tab"
-                  id={`tab-${t.id}`}
-                  aria-selected={tab === t.id}
-                  aria-controls={`panel-${t.id}`}
-                  tabIndex={tab === t.id ? 0 : -1}
-                  onClick={() => setTab(t.id)}
-                  onKeyDown={(e) => {
-                    const idx: Record<string, number> = {
-                      ArrowRight: (i + 1) % TABS.length,
-                      ArrowLeft: (i + TABS.length - 1) % TABS.length,
-                      Home: 0,
-                      End: TABS.length - 1,
-                    };
-                    if (!(e.key in idx)) return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const next = TABS[idx[e.key]];
-                    setTab(next.id);
-                    document.getElementById(`tab-${next.id}`)?.focus();
-                  }}
-                  className={`-mb-px border-b-2 px-3 py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-[var(--focus)] ${tab === t.id ? "border-[var(--accent)] text-fg" : "border-transparent text-fg-dim hover:text-fg"}`}
-                >
-                  {t.name}
-                </button>
-              ))}
-            </div>
-            {TABS.map((t) => (
-              <div
-                key={t.id}
-                role="tabpanel"
-                id={`panel-${t.id}`}
-                aria-labelledby={`tab-${t.id}`}
-                hidden={tab !== t.id}
-                className="min-h-0 flex-1 overflow-y-auto p-4 min-[1100px]:max-h-[calc(var(--board-w)+6rem)]"
-              >
-                {tab !== t.id ? null : t.id === "summary" ? (
-                  <Summary
-                    review={review}
-                    game={game}
-                    graph={
-                      <EvalGraph
-                        compact
-                        winPcts={winPcts}
-                        moves={review?.moves}
-                        phases={review?.phaseBoundaries}
-                        current={pos}
-                        onSelect={go}
-                      />
-                    }
-                  />
-                ) : t.id === "moves" ? (
-                  <MoveList plies={game.plies} moves={review?.moves} current={pos} onSelect={go} />
-                ) : !review ? (
-                  <p className="text-sm text-fg-dim">Available when analysis finishes.</p>
-                ) : t.id === "moments" ? (
-                  <KeyMoments
-                    moments={review.keyMoments}
-                    moves={review.moves}
-                    current={pos}
-                    onSelect={go}
-                  />
-                ) : (
-                  <TimeChart moves={review.moves} onSelect={go} />
-                )}
-              </div>
-            ))}
           </section>
+
+          {/* One column: dissolves so the controls can sit right under the board. */}
+          <div className="contents min-w-0 flex-col gap-4 min-[1100px]:flex frozen:gap-3 frozen:overflow-y-auto">
+            <EngineCard live={live} action={<EngineStatus live={live} />}>
+              <div className="mt-3">
+                <EngineLines live={live} />
+              </div>
+            </EngineCard>
+            <section
+              aria-label="Review"
+              className="flex min-w-0 flex-1 flex-col rounded-[var(--radius-lg)] border border-line bg-panel frozen:min-h-48"
+            >
+              <div
+                role="tablist"
+                aria-label="Review panels"
+                className="flex border-b border-line px-2"
+              >
+                {TABS.map((t, i) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="tab"
+                    id={`tab-${t.id}`}
+                    aria-selected={tab === t.id}
+                    aria-controls={`panel-${t.id}`}
+                    tabIndex={tab === t.id ? 0 : -1}
+                    onClick={() => setTab(t.id)}
+                    onKeyDown={(e) => {
+                      const idx: Record<string, number> = {
+                        ArrowRight: (i + 1) % TABS.length,
+                        ArrowLeft: (i + TABS.length - 1) % TABS.length,
+                        Home: 0,
+                        End: TABS.length - 1,
+                      };
+                      if (!(e.key in idx)) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const next = TABS[idx[e.key]];
+                      setTab(next.id);
+                      document.getElementById(`tab-${next.id}`)?.focus();
+                    }}
+                    className={`-mb-px border-b-2 px-3 py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-[var(--focus)] ${tab === t.id ? "border-[var(--accent)] text-fg" : "border-transparent text-fg-dim hover:text-fg"}`}
+                  >
+                    {t.name}
+                  </button>
+                ))}
+              </div>
+              {TABS.map((t) => (
+                <div
+                  key={t.id}
+                  role="tabpanel"
+                  id={`panel-${t.id}`}
+                  aria-labelledby={`tab-${t.id}`}
+                  hidden={tab !== t.id}
+                  className="min-h-0 flex-1 overflow-y-auto p-4 min-[1100px]:max-h-[calc(var(--board-w)+6rem)] frozen:max-h-none"
+                >
+                  {tab !== t.id ? null : t.id === "summary" ? (
+                    <Summary
+                      review={review}
+                      game={game}
+                      graph={
+                        <EvalGraph
+                          compact
+                          winPcts={winPcts}
+                          moves={review?.moves}
+                          phases={review?.phaseBoundaries}
+                          current={pos}
+                          onSelect={go}
+                        />
+                      }
+                    />
+                  ) : t.id === "moves" ? (
+                    <MoveList
+                      plies={game.plies}
+                      moves={review?.moves}
+                      current={pos}
+                      onSelect={go}
+                    />
+                  ) : !review ? (
+                    <p className="text-sm text-fg-dim">Available when analysis finishes.</p>
+                  ) : t.id === "moments" ? (
+                    <KeyMoments
+                      moments={review.keyMoments}
+                      moves={review.moves}
+                      current={pos}
+                      onSelect={go}
+                    />
+                  ) : (
+                    <TimeChart moves={review.moves} onSelect={go} />
+                  )}
+                </div>
+              ))}
+            </section>
+
+            <div className="flex flex-wrap items-center gap-2 max-[1099px]:-order-1">
+              <button
+                type="button"
+                className={navBtn}
+                onClick={() => go(0)}
+                disabled={pos === 0}
+                aria-label="First move (Home)"
+              >
+                ⏮
+              </button>
+              <button
+                type="button"
+                className={navBtn}
+                onClick={() => (vari ? stepVar(-1) : go(pos - 1))}
+                disabled={!vari && pos === 0}
+                aria-label="Previous move (←)"
+              >
+                ◀
+              </button>
+              <button
+                type="button"
+                className={navBtn}
+                onClick={() => setPlaying(pos < n && !isPlaying)}
+                aria-label="Play / pause (Space)"
+                aria-pressed={isPlaying}
+              >
+                {isPlaying ? "❚❚" : "▶"}
+              </button>
+              <button
+                type="button"
+                className={navBtn}
+                onClick={() => (vari ? stepVar(1) : go(pos + 1))}
+                disabled={vari ? vari.at === vari.moves.length : pos === n}
+                aria-label="Next move (→)"
+              >
+                ▶▶
+              </button>
+              <button
+                type="button"
+                className={navBtn}
+                onClick={() => go(n)}
+                disabled={pos === n}
+                aria-label="Last move (End)"
+              >
+                ⏭
+              </button>
+              <button
+                type="button"
+                className={navBtn}
+                onClick={() => setFlipped(orientation === "w")}
+                aria-label="Flip board (F)"
+              >
+                ⇅
+              </button>
+              <button type="button" className={textBtn} onClick={() => copy("pgn")}>
+                {copied === "pgn" ? "Copied" : "Copy PGN"}
+              </button>
+              <button type="button" className={textBtn} onClick={() => copy("fen")}>
+                {copied === "fen" ? "Copied" : "Copy FEN"}
+              </button>
+              <label className="ml-auto flex cursor-pointer items-center gap-2 text-xs text-fg-dim">
+                <input
+                  type="checkbox"
+                  checked={showAlt}
+                  onChange={(e) => setShowAlt(e.target.checked)}
+                  className="accent-[var(--accent)]"
+                />
+                2nd line
+              </label>
+            </div>
+            <p className="text-xs text-fg-faint">
+              Play a move on the board to try your own line. Keys: ← → step · Home/End · F flip ·
+              Space play · J/K next/previous key moment
+            </p>
+          </div>
         </div>
       </div>
 
-      <section aria-label="Evaluation graph" className="mt-4">
+      <section aria-label="Evaluation graph" className="mt-4 frozen:mt-3">
         <EvalGraph
           winPcts={winPcts}
           moves={review?.moves}
@@ -791,10 +796,6 @@ export function ReviewView() {
           onSelect={go}
         />
       </section>
-      <p className="mt-3 text-xs text-fg-faint">
-        Play a move on the board to try your own line. Keys: ← → step · Home/End · F flip · Space
-        play · J/K next/previous key moment
-      </p>
     </main>
   );
 }

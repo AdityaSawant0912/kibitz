@@ -21,6 +21,19 @@ body {
   color: var(--fg);
 }
 
+/* Review page: no site footer, and on desktop the page is frozen to the window (its panels
+   scroll instead). Short or narrow windows, and high zoom, keep normal page scrolling. */
+@custom-variant frozen (@media (min-width: 1100px) and (min-height: 600px));
+body[data-review] {
+  > footer {
+    display: none;
+  }
+  @variant frozen {
+    height: 100svh;
+    overflow: hidden;
+  }
+}
+
 /* Label badge pop on the board (duration token is 0 under reduced motion / motion off). */
 @keyframes badge-pop {
   from {

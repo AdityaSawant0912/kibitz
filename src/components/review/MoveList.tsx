@@ -17,9 +17,14 @@ export const MoveList = memo(function MoveList({
 }) {
   const ref = useRef<HTMLOListElement>(null);
   useEffect(() => {
-    ref.current
-      ?.querySelector<HTMLElement>('[aria-current="true"]')
-      ?.scrollIntoView({ block: "nearest" });
+    // Scroll this list only: scrollIntoView would also scroll the page.
+    const list = ref.current;
+    const el = list?.querySelector('[aria-current="true"]');
+    if (!list || !el) return;
+    const box = list.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (r.top < box.top) list.scrollTop -= box.top - r.top;
+    else if (r.bottom > box.bottom) list.scrollTop += r.bottom - box.bottom;
   }, [current]);
 
   const rows = Math.ceil(plies.length / 2);
@@ -58,7 +63,7 @@ export const MoveList = memo(function MoveList({
         e.preventDefault();
         onSelect(Math.max(0, Math.min(plies.length, current + (e.key === "ArrowDown" ? 2 : -2))));
       }}
-      className="max-h-[60vh] overflow-y-auto pr-1 lg:max-h-none"
+      className="max-h-[60vh] overflow-y-auto pr-1 frozen:max-h-full"
       aria-label="Moves"
     >
       {Array.from({ length: rows }, (_, r) => (

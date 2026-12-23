@@ -125,6 +125,8 @@ export class UciEngine {
   private listeners = new Set<(line: string) => void>();
   private multipv = 0;
   private dead = false;
+  /** Settles when the running search has answered `bestmove`. */
+  private searching: Promise<void> | null = null;
 
   constructor(private port: EnginePort) {
     port.onLine((line) => {
@@ -185,10 +187,23 @@ export class UciEngine {
     return this.dead;
   }
 
-  /** Analyse one position. Rejects with EngineCrashed if the worker dies. */
+  /**
+   * Analyse one position. Rejects with EngineCrashed if the worker dies. One search at a time: a
+   * stopped one still prints its last lines, so the next waits for its `bestmove` (else those
+   * lines would be read as evals of the new position).
+   */
   async search(fen: string, limits: SearchLimits, signal?: AbortSignal): Promise<SearchResult> {
-    if (this.dead) throw new EngineCrashed("dead");
-    if (signal?.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
+    const check = () => {
+      if (this.dead) throw new EngineCrashed("dead");
+      if (signal?.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
+    };
+    check();
+    while (this.searching) {
+      await this.searching;
+      check();
+    }
+    let finished!: () => void;
+    this.searching = new Promise((r) => (finished = r));
     if (limits.multipv !== this.multipv) {
       this.send(`setoption name MultiPV value ${limits.multipv}`);
       this.multipv = limits.multipv;
@@ -252,6 +267,8 @@ export class UciEngine {
       clearTimeout(grace);
       this.listeners.delete(onLine);
       signal?.removeEventListener("abort", stop);
+      this.searching = null;
+      finished();
     }
   }
 

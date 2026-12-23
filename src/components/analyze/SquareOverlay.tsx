@@ -106,6 +106,7 @@ export function SquareOverlay({
         }
         const r = e.currentTarget.getBoundingClientRect();
         const p = pieces[from];
+        if (!p) return endDrag(); // the position changed and the piece is gone
         setGhost({
           code: (p === p.toUpperCase() ? "w" : "b") + p.toUpperCase(),
           x: e.clientX - r.left,

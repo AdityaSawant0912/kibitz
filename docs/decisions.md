@@ -69,3 +69,10 @@ events (`pgn.copy`, `fen.copy`, `engine.toggle`, `line.start`, `review.reanalyze
 and reviews are never sent. It is off unless `NEXT_PUBLIC_VANTAGE_ENDPOINT` is set at build; that
 origin is the only one added to the CSP. `/privacy` says what is sent. The extension is unchanged
 (still no analytics, enforced by `check-ext-bundle.ts`).
+
+## 2026-12-23 · Review page: live engine always on
+
+Owner request. The review page has no engine switch: a live engine searches the position on the
+board, side lines included, and feeds both the three lines and the eval bar beside the board. The
+bar keeps the game's own analysis while that is still the deeper one. The worker starts only once
+a finished game is loaded. `/analyze` keeps its switch, off by default (spec §8.4).
