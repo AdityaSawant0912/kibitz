@@ -1,11 +1,12 @@
 "use client";
 
-import { Chess, type Square } from "chess.js";
+import { Chess } from "chess.js";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Board, slidesFor, type Slide } from "@/components/board/Board";
 import { EnginePanel } from "@/components/analyze/EnginePanel";
 import { piecesOf, PromotionPicker, SquareOverlay } from "@/components/analyze/SquareOverlay";
+import { useMoveInput } from "@/components/analyze/useMoveInput";
 import { hashString, parseHeaders, parsePgn, splitPgn, validateFen } from "@/lib/core/pgn";
 import { START_FEN } from "@/lib/core/config";
 import type { Color } from "@/lib/core/types";
@@ -68,11 +69,7 @@ export function Analyzer() {
   const [line, setLine] = useState<Line>({ startFen: START_FEN, moves: [], headers: {} });
   const [pos, setPos] = useState(0); // number of moves applied
   const [orientation, setOrientation] = useState<Color>("w");
-  const [selected, setSelected] = useState<string>();
   const [slides, setSlides] = useState<Slide[]>([]);
-  const [dragging, setDragging] = useState<string>();
-  /** A promotion waiting for its piece choice. */
-  const [promo, setPromo] = useState<{ from: string; to: string; dropped: boolean }>();
   const [input, setInput] = useState("");
   const [error, setError] = useState<string>();
   const [choices, setChoices] = useState<string[] | null>(null);
@@ -88,46 +85,21 @@ export function Analyzer() {
   const fen = setup ? fenFromMap(setup.map, setup.turn) : chess.fen();
   const history = chess.history({ verbose: true });
   const last = history[history.length - 1];
-  const targets = useMemo(
-    () =>
-      selected && !setup
-        ? new Set(chess.moves({ square: selected as Square, verbose: true }).map((m) => m.to))
-        : undefined,
-    [selected, chess, setup],
-  );
-
-  /** `dropped`: the piece was dragged there, so it lands without sliding. */
-  const play = (from: string, to: string, dropped = false, promotion?: string) => {
-    const c = replay(line, pos);
-    const legal = c.moves({ square: from as Square, verbose: true }).find((m) => m.to === to);
-    if (!legal) return false;
-    if (legal.promotion && !promotion) {
-      setPromo({ from, to, dropped }); // ask which piece first
-      return false;
-    }
-    const mv = c.move({ from, to, promotion });
+  const moveInput = useMoveInput(setup ? null : fen, (mv, dropped) => {
     // Playing a new move from the middle of the line drops the old continuation.
     setLine({ ...line, moves: [...line.moves.slice(0, pos), mv.san] });
     setPos(pos + 1);
     setSlides(dropped ? [] : slidesFor(mv.from + mv.to, mv.san));
     playMoveSound(mv.san);
-    return true;
-  };
+  });
 
-  const onSquare = (sq: string) => {
-    if (setup) {
-      const map = { ...setup.map };
-      if (setup.brush === "x" || map[sq] === setup.brush) delete map[sq];
-      else map[sq] = setup.brush;
-      setSetup({ ...setup, map });
-      return;
-    }
-    const piece = chess.get(sq as Square);
-    if (selected && selected !== sq && targets?.has(sq as Square)) {
-      play(selected, sq);
-      setSelected(undefined);
-    } else if (piece && piece.color === chess.turn()) setSelected(sq === selected ? undefined : sq);
-    else setSelected(undefined);
+  /** Setup editor: put the brush piece on `sq`, or clear it. */
+  const paint = (sq: string) => {
+    if (!setup) return;
+    const map = { ...setup.map };
+    if (setup.brush === "x" || map[sq] === setup.brush) delete map[sq];
+    else map[sq] = setup.brush;
+    setSetup({ ...setup, map });
   };
 
   const loadFile = async (f: File) => {
@@ -218,7 +190,6 @@ export function Analyzer() {
       else playSound("move");
     }
     setPos(next);
-    setSelected(undefined);
   };
 
   return (
@@ -248,7 +219,7 @@ export function Analyzer() {
               coordinates={coordinates}
               lastMove={!setup && last ? { from: last.from, to: last.to } : undefined}
               slides={setup ? [] : slides}
-              hide={dragging}
+              hide={moveInput.dragging}
               label={
                 setup
                   ? "Position editor"
@@ -260,31 +231,10 @@ export function Analyzer() {
             <SquareOverlay
               pieces={piecesOf(fen)}
               orientation={orientation}
-              selected={selected}
-              targets={targets as Set<string> | undefined}
-              onSquare={onSquare}
-              canDrag={(sq) => !setup && chess.get(sq as Square)?.color === chess.turn()}
-              onDragStart={(sq) => {
-                setDragging(sq);
-                setSelected(sq); // show legal targets while dragging
-              }}
-              onDragEnd={() => setDragging(undefined)}
-              onDrag={(from, to) => {
-                if (setup) return;
-                play(from, to, true);
-                setSelected(undefined);
-              }}
+              {...moveInput.overlay}
+              onSquare={setup ? paint : moveInput.overlay.onSquare}
             />
-            {promo && (
-              <PromotionPicker
-                color={chess.turn()}
-                onPick={(p) => {
-                  play(promo.from, promo.to, promo.dropped, p);
-                  setPromo(undefined);
-                }}
-                onCancel={() => setPromo(undefined)}
-              />
-            )}
+            {moveInput.promotion && <PromotionPicker {...moveInput.promotion} />}
           </div>
 
           {setup ? (

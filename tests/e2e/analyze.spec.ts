@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 const sq = (page: import("@playwright/test").Page, s: string) =>
-  page.locator(`[data-square="${s}"]`);
+  page.locator(`[data-square="${s}"]:visible`); // a left page stays mounted, hidden
 
 test("analyze: play, engine, setup, PGN chooser, full review, a11y", async ({ page }) => {
   test.setTimeout(180_000);
@@ -100,4 +100,24 @@ test("promotion asks which piece", async ({ page }) => {
   await expect(picker).toBeVisible();
   await picker.getByRole("button", { name: "knight" }).click();
   await expect(page.getByRole("button", { name: "a8=N", exact: true })).toBeVisible();
+
+  // Same on the review page, where another piece than the game's starts your own line.
+  await page.getByRole("button", { name: "Run full review" }).click();
+  await expect(page.getByRole("img", { name: /Starting position/ })).toBeVisible();
+  await sq(page, "a7").click();
+  await sq(page, "a8").click();
+  await picker.getByRole("button", { name: "queen" }).click();
+  await expect(page.getByRole("img", { name: /Your line: position after a8=Q/ })).toBeVisible();
+});
+
+test("loading another position drops the selected piece", async ({ page }) => {
+  await page.goto("/analyze");
+  await expect(async () => {
+    await sq(page, "g1").click();
+    await expect(sq(page, "g1")).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
+  }).toPass();
+  await page.getByLabel("PGN or FEN").fill("e4 e5");
+  await page.getByRole("button", { name: "Load", exact: true }).click();
+  await expect(page.getByRole("button", { name: "e5", exact: true })).toBeVisible();
+  await expect(page.locator('[data-square][aria-pressed="true"]')).toHaveCount(0);
 });
