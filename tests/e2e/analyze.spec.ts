@@ -108,6 +108,7 @@ test("promotion asks which piece", async ({ page }) => {
   await sq(page, "a8").click();
   await picker.getByRole("button", { name: "queen" }).click();
   await expect(page.getByRole("img", { name: /Your line: position after a8=Q/ })).toBeVisible();
+  await expect(page.getByText("+9 points ahead")).toBeVisible(); // a promotion counts too
 });
 
 test("loading another position drops the selected piece", async ({ page }) => {

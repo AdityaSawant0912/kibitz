@@ -13,7 +13,8 @@ Live: <https://kibitz.adityasawant.dev> · Extension:
 
 - **Review**: board with best-move arrows, move labels (Brilliant, Great, Best, Excellent, Good,
   Book, Inaccuracy, Mistake, Miss, Blunder, Forced), accuracy and ACPL per player and per phase,
-  eval graph with phase bands, key moments, time per move, opening name and where book ended.
+  eval graph with phase bands, key moments, time per move, captured pieces and
+  material lead, opening name and where book ended.
   Progressive: the board works at once and labels appear as positions finish. A live engine shows
   three lines for the position on the board, your own side lines included.
 - **Games**: your chess.com games as cards or a table, with filters, search, infinite scroll by
