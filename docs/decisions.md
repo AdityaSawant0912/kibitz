@@ -76,3 +76,9 @@ Owner request. The review page has no engine switch: a live engine searches the 
 board, side lines included, and feeds both the three lines and the eval bar beside the board. The
 bar keeps the game's own analysis while that is still the deeper one. The worker starts only once
 a finished game is loaded. `/analyze` keeps its switch, off by default (spec §8.4).
+
+## 2026-12-23 · Review page: one eval graph, above the tabs
+
+Owner request (supersedes the spec §8.2 sketch). The full-width graph under the board and the small
+copy in the Summary tab are replaced by one graph between the engine and the tabs, visible on every
+tab. It keeps the clickable markers and phase names; the board gets the freed height.

@@ -49,9 +49,23 @@ test("games list → review: progressive analysis, labels, keyboard, a11y", asyn
     timeout: 200_000,
   });
 
-  // Summary is the landing tab and carries a compact eval graph.
+  // Summary is the landing tab; the one eval graph sits above the tabs, with clickable markers.
   await expect(page.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator("#panel-summary .h-16")).toBeVisible();
+  const graph = page.getByRole("region", { name: "Evaluation graph" });
+  await expect(graph).toHaveCount(1);
+  await expect(page.locator("#panel-summary svg[viewBox='0 0 1000 200']")).toHaveCount(0);
+  const [graphBox, tabsBox] = [
+    await graph.boundingBox(),
+    await page.getByRole("tablist").boundingBox(),
+  ];
+  expect(graphBox!.y + graphBox!.height).toBeLessThanOrEqual(tabsBox!.y);
+  const marker = graph.getByRole("button").first();
+  const move = (await marker.getAttribute("aria-label"))!.split(":")[0]; // "12… Qxc5"
+  await marker.click();
+  await expect(page.getByRole("img", { name: `Position after ${move}` })).toBeVisible();
+  await page.keyboard.press("Home");
+  await page.getByRole("tab", { name: "Summary" }).click();
+  await page.getByRole("heading", { level: 1 }).focus();
   // Keyboard: → steps one ply (and switches to the Moves tab); move list marks it current.
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("tab", { name: "Moves" })).toHaveAttribute("aria-selected", "true");
@@ -202,6 +216,22 @@ test("live engine: always on, eval bar follows your own line", async ({ page }) 
   await play("d8", "h4");
   await expect(bar).toHaveAttribute("aria-valuetext", "0-1 (White 0%)");
   await expect(engine.getByText("Checkmate")).toBeVisible();
+});
+
+test("phone: long engine lines don't widen the page", async ({ page }) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/review/${gameId}?u=hikaru&t=${firstChess.end_time}`);
+  const engine = page.getByRole("region", { name: "Engine" });
+  await expect(engine.getByText(/depth (1[2-9]|2\d)/)).toBeVisible({ timeout: 30_000 });
+  const wide = await page.evaluate(() =>
+    Math.max(
+      ...[...document.querySelectorAll("#main section")].map(
+        (e) => e.getBoundingClientRect().right,
+      ),
+    ),
+  );
+  expect(wide).toBeLessThanOrEqual(390);
 });
 
 const SIZES = [
