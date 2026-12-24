@@ -65,7 +65,7 @@ export interface PositionEval {
   legalMoveCount: number;
   /** Terminal position: checkmate (side to move is mated) or stalemate. */
   terminal?: "checkmate" | "stalemate";
-  /** Watchdog fired; eval may be shallow. Never award brilliant/great. */
+  /** Watchdog fired before Standard depth: shallow eval. Never award brilliant/great. */
   degraded?: boolean;
 }
 

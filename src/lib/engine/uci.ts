@@ -1,4 +1,5 @@
 // Typed UCI client over a line-based port (Web Worker in the browser, stockfish.js in Node).
+import { PRESETS } from "@/lib/core/config";
 import type { EngineLine } from "@/lib/core/types";
 
 /** Minimal line transport. Browser: wrap a Worker. Node: wrap stockfish.js. */
@@ -212,7 +213,7 @@ export class UciEngine {
     const best = new Map<number, InfoLine>();
     let nodes = 0;
     let nps = 0;
-    let degraded = false;
+    let timedOut = false;
 
     const onLine = (line: string) => {
       const info = parseInfo(line);
@@ -236,7 +237,7 @@ export class UciEngine {
     signal?.addEventListener("abort", stop, { once: true });
     const timer = limits.timeoutMs
       ? setTimeout(() => {
-          degraded = true;
+          timedOut = true;
           stop();
         }, limits.timeoutMs)
       : undefined;
@@ -253,14 +254,17 @@ export class UciEngine {
       const lines = [...best.values()]
         .sort((a, b) => a.multipv - b.multipv)
         .map((i) => toWhitePerspective(i, stm));
+      const depth = lines[0]?.depth ?? 0;
       const bm = bestLine.split(/\s+/)[1];
       return {
         lines,
         bestMove: bm && bm !== "(none)" ? bm : undefined,
         nodes,
         nps,
-        depth: lines[0]?.depth ?? 0,
-        degraded,
+        depth,
+        // Cut short, but at least as deep as a Standard search: a good eval, not a degraded one
+        // (a deep custom depth hits the watchdog on nearly every position).
+        degraded: timedOut && depth < PRESETS.standard.depth,
       };
     } finally {
       clearTimeout(timer);

@@ -3,6 +3,7 @@ import { reviewKey } from "@/lib/core/keys";
 import { buildReview } from "@/lib/core/review";
 import type { EngineSettings, GameReview, ParsedGame, PositionEval } from "@/lib/core/types";
 import type { KibitzDb } from "@/lib/db";
+import { isComplete } from "./evals";
 
 let openings: Promise<OpeningIndex | null> | undefined;
 /** Lazy-load the EPD opening index once per session (≈ 0.7 MB, immutable). */
@@ -37,7 +38,7 @@ export async function getOrBuildReview(
   const [name, version = ""] = engineName.split("@");
   const review = buildReview({ game, evals, engine: { name, version }, settings, openings: index });
   // Without the opening index the review lacks book labels: show it, don't cache it.
-  if (index && !evals.some((e) => e.degraded)) {
+  if (index && isComplete(evals)) {
     await database.reviews.put({ key, gameId: game.id, review, createdAt: review.createdAt });
   }
   return review;

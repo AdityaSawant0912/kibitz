@@ -19,6 +19,8 @@ export function fakeEngineFactory(
     /** Ignore `stop` (simulates a hung worker). */
     ignoreStop?: boolean;
     throwOnCreate?: boolean;
+    /** Answer `bestmove` without any `info` line. */
+    noInfo?: boolean;
   } = {},
 ) {
   const stats: FakeStats = { searches: 0, spawned: 0, alive: 0 };
@@ -38,7 +40,7 @@ export function fakeEngineFactory(
     const finish = () => {
       const s = opts.score?.(fen) ?? 10;
       const d = opts.depth?.(fen) ?? 5;
-      for (let k = 1; k <= multipv; k++) {
+      for (let k = 1; k <= (opts.noInfo ? 0 : multipv); k++) {
         emit(
           `info depth ${d} seldepth 7 multipv ${k} score cp ${s - (k - 1) * 50} nodes 1000 nps 50000 pv e2e4 e7e5`,
         );
