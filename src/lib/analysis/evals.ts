@@ -11,6 +11,13 @@ export interface EvalsResult {
   fromCache: boolean;
 }
 
+/**
+ * Every position has an eval, so the run is worth saving. Degraded (watchdog) evals count: the
+ * same settings on the same machine would time out again, so a retry on every open never ends.
+ */
+export const isComplete = (evals: PositionEval[]) =>
+  evals.every((e) => e.terminal || e.lines.length > 0);
+
 /** How often a long run saves what it has so far (a reload resumes from there). */
 const PARTIAL_SAVE_MS = 2000;
 
@@ -50,7 +57,7 @@ export async function getOrAnalyzeEvals(
       ...settings,
       known,
       onProgress: (done, t, pe) => {
-        if (!pe.degraded) known.set(pe.ply, pe); // degraded results are retried next time
+        if (!pe.degraded) known.set(pe.ply, pe); // an interrupted run retries degraded ones
         if (Date.now() - lastSave > PARTIAL_SAVE_MS) {
           lastSave = Date.now();
           void save();
@@ -62,8 +69,7 @@ export async function getOrAnalyzeEvals(
     await save(); // cancelled / failed: keep what finished
     throw e;
   }
-  // Degraded (watchdog) evals are shown but not cached, so the next open retries them.
-  if (!evals.some((e) => e.degraded)) {
+  if (isComplete(evals)) {
     await database.evals.put({ key, gameId: game.id, evals, createdAt: Date.now() });
     await database.evals.delete(partialKey);
   } else await save();

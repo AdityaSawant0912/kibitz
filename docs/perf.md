@@ -51,7 +51,7 @@ Scaling is near-linear up to ~4 workers, then flattens (hash is per worker; posi
 ## Tuning decisions
 
 - Defaults kept: Standard = depth 16, MultiPV 2, Hash 16 MB, pool `clamp(hc − 1, 1, 8)`. Targets are met without tuning.
-- Watchdog: 15 s per position (`DEFAULT_TIMEOUT_MS`, applied by `analyzeGame`); degraded evals are shown but not cached.
+- Watchdog: 15 s per position (`DEFAULT_TIMEOUT_MS`, applied by `analyzeGame`); cut-off evals are cached, and marked degraded only below depth 16.
 
 ## Lighthouse (Phase 8, 2026-12-19)
 

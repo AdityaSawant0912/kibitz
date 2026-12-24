@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { describe, expect, test } from "vitest";
 import { getOrAnalyzeEvals } from "@/lib/analysis/evals";
+import { getOrBuildReview } from "@/lib/analysis/review";
 import { evalsKey, reviewKey } from "@/lib/core/keys";
 import { parsePgn } from "@/lib/core/pgn";
 import { KibitzDb } from "@/lib/db";
@@ -78,6 +79,14 @@ describe("UciEngine", () => {
     });
     expect(r.degraded).toBe(true);
     expect(r.lines).toHaveLength(1);
+  });
+  test("watchdog past Standard depth is a good eval, not degraded", async () => {
+    const f = fakeEngineFactory({ delayMs: 10_000, depth: () => 22 });
+    const e = new UciEngine(f.create());
+    await e.init();
+    const fen = "8/8/8/8/8/8/8/k6K w - - 0 1";
+    const r = await e.search(fen, { depth: 30, multipv: 1, timeoutMs: 20 });
+    expect(r).toMatchObject({ depth: 22, degraded: false });
   });
 });
 
@@ -288,19 +297,30 @@ describe("lifecycle (phase 2 review)", () => {
     pool.terminate();
   });
 
-  test("degraded evals are not cached", async () => {
+  test("a run cut short by the watchdog is saved: second open = zero engine calls", async () => {
     const database = new KibitzDb(`test-${Math.random()}`);
     const f = fakeEngineFactory({ delayMs: 10_000 });
     const pool = new EnginePool({ size: 2, createPort: f.create });
-    const r = await getOrAnalyzeEvals(
-      database,
-      pool,
-      game,
-      { depth: 30, multipv: 1 },
-      { timeoutMs: 10 },
-    );
-    expect(r.evals.some((e) => e.degraded)).toBe(true);
-    // No complete row (only a resumable partial with the good positions, if any).
+    const settings = { depth: 30, multipv: 1 };
+    const a = await getOrAnalyzeEvals(database, pool, game, settings, { timeoutMs: 10 });
+    expect(a.evals.some((e) => e.degraded)).toBe(true);
+    await getOrBuildReview(database, game, a.evals, a.engineName, settings, {});
+    expect(await database.reviews.count()).toBe(1); // what the stats page counts
+    const before = f.stats.searches;
+    const b = await getOrAnalyzeEvals(database, pool, game, settings, { timeoutMs: 10 });
+    expect(b.fromCache).toBe(true);
+    expect(f.stats.searches).toBe(before);
+    pool.terminate();
+    database.close();
+  });
+  test("evals with an unsearched position (no lines) are not saved as complete", async () => {
+    const database = new KibitzDb(`test-${Math.random()}`);
+    const f = fakeEngineFactory({ delayMs: 10_000, noInfo: true });
+    const pool = new EnginePool({ size: 2, createPort: f.create });
+    const settings = { depth: 30, multipv: 1 };
+    const r = await getOrAnalyzeEvals(database, pool, game, settings, { timeoutMs: 10 });
+    await getOrBuildReview(database, game, r.evals, r.engineName, settings, {});
+    expect(await database.reviews.count()).toBe(0);
     const keys = (await database.evals.toCollection().primaryKeys()) as string[];
     expect(keys.filter((k) => !k.endsWith("|partial"))).toEqual([]);
     pool.terminate();
