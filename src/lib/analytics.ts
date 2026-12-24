@@ -20,11 +20,11 @@ export function track(name: string, props?: Props) {
 /** Starts the tracker once per page load; later calls record a pageview (client navigation). */
 export function pageview() {
   if (!ENDPOINT) return;
-  if (tracker) return tracker.trackPageview(undefined, context());
+  if (tracker) return tracker.trackPageview(pageUrl(), context());
   started ??= (async () => {
     const { createTracker } = await import("@usevantage/tracker");
     const t = createTracker({ endpoint: ENDPOINT, autoPageview: false, persistQueue: true });
-    t.trackPageview(undefined, context());
+    t.trackPageview(pageUrl(), context());
     tracker = t;
     for (const [n, p] of early.splice(0)) t.track(n, p as Props);
     const onError = (e: ErrorEvent | PromiseRejectionEvent) =>
@@ -36,6 +36,9 @@ export function pageview() {
     addEventListener("unhandledrejection", onError);
   })().catch((e) => console.warn("analytics off:", e));
 }
+
+/** Address without the hash: the extension passes the move list there, and moves are never sent. */
+const pageUrl = () => location.href.split("#")[0];
 
 const clip = (s: unknown, n = 200) => (s == null ? null : String(s).slice(0, n));
 

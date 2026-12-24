@@ -10,12 +10,12 @@ const firstChess = JSON.parse(month).games.find((g: { rules: string }) => g.rule
 const gameId = firstChess.url.split("/").pop() as string;
 const MONTH = (JSON.parse(archives).archives as string[]).at(-1)!.slice(-7); // "YYYY/MM" of month.json
 
-async function mockApi(page: Page) {
+async function mockApi(page: Page, monthTag = MONTH) {
   await page.route("https://api.chess.com/**", (route) => {
     const url = route.request().url();
     const body = url.endsWith("/archives")
       ? archives
-      : url.endsWith(`/games/${MONTH}`)
+      : url.endsWith(`/games/${monthTag}`)
         ? month
         : /\/games\/\d{4}\/\d{2}$/.test(url)
           ? '{"games":[]}'
@@ -363,6 +363,42 @@ test("games: filters, table view, batch queue", async ({ page }) => {
   expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" | ")}`)).toEqual(
     [],
   );
+});
+
+test("games: date range and ticking games for batch analysis", async ({ page }) => {
+  // Serve the games under the month they were really played in: the range picks archives by month.
+  const [y, m] = new Date(firstChess.end_time * 1000).toISOString().split("-");
+  await mockApi(page, `${y}/${m}`);
+  await page.goto("/games/hikaru");
+  await expect(page.getByText("5 games shown").first()).toBeVisible();
+  await page.getByLabel("To", { exact: true }).fill(`${y}-${m}-15`);
+  await expect(page.getByText("3 games shown").first()).toBeVisible();
+  await page.getByLabel("From", { exact: true }).fill(`${y}-${m}-05`);
+  await expect(page.getByText("1 game shown").first()).toBeVisible();
+  await page.getByLabel("From", { exact: true }).fill("");
+  await expect(page.getByText("3 games shown").first()).toBeVisible();
+
+  // Ticking a card must not follow the card's link; the button then covers only ticked games.
+  await page
+    .getByRole("checkbox", { name: /Select game vs/ })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/games\/hikaru$/);
+  await expect(page.getByRole("button", { name: "Analyze selected (1)" })).toBeVisible();
+  const all = page.getByRole("checkbox", { name: "Select all" });
+  await all.click();
+  await expect(page.getByRole("button", { name: "Analyze selected (3)" })).toBeVisible();
+  await all.click();
+  await expect(page.getByRole("button", { name: "Analyze all shown (3)" })).toBeVisible();
+
+  await page.getByRole("radio", { name: "table" }).click();
+  await page
+    .getByRole("checkbox", { name: /Select game vs/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Analyze selected (1)" }).click();
+  await expect(page.getByRole("link", { name: /Batch analysis:.* 1 left/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Analyze all shown (2)" })).toBeVisible();
 });
 
 test("queue: pause survives reload, resume finishes", async ({ page }) => {

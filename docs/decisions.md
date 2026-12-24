@@ -67,7 +67,9 @@ The owner asked for usage analytics with their self-hosted Vantage collector, fo
 only (never sold). `src/lib/analytics.ts` sends pageviews, Web Vitals, JS errors and a few action
 events (`pgn.copy`, `fen.copy`, `engine.toggle`, `line.start`, `review.reanalyze`). Moves, evals
 and reviews are never sent. It is off unless `NEXT_PUBLIC_VANTAGE_ENDPOINT` is set at build; that
-origin is the only one added to the CSP. `/privacy` says what is sent. The extension is unchanged
+origin is the only one added to the CSP. `/privacy` lists what is sent, including what the collector
+adds (approximate location, browser) and the tracker's visitor/session ids; keep it in step. The URL
+hash is stripped before sending, because the extension passes the move list there. The extension is unchanged
 (still no analytics, enforced by `check-ext-bundle.ts`).
 
 ## 2026-12-23 · Review page: live engine always on
