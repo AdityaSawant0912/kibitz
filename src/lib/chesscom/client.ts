@@ -3,6 +3,13 @@ import { ChesscomError, normalizeGame, normalizeUsername, type RawGame } from ".
 
 const API = "https://api.chess.com/pub/player";
 
+/** Could this archive hold games ending in [from, to)? Padded a day for month-boundary slop. */
+function monthOverlaps(archiveUrl: string, from = -Infinity, to = Infinity): boolean {
+  const [y, m] = archiveUrl.split("/").slice(-2).map(Number);
+  const DAY = 86_400;
+  return Date.UTC(y, m - 1) / 1000 - DAY < to && Date.UTC(y, m) / 1000 + DAY > from;
+}
+
 /** Pluggable response cache (in-memory by default; IndexedDB-backed in the app). */
 export interface ArchiveCache {
   get(url: string): Promise<unknown | undefined>;
@@ -182,17 +189,25 @@ export function createClient(opts: ClientOptions = {}) {
       .sort((a, b) => b.endTime - a.endTime);
   }
 
-  /** Fetch months serially, newest first, until `limit` games collected. */
+  /**
+   * Fetch months serially, newest first, until `limit` games collected. `from`/`to` (unix seconds)
+   * skip months outside the range; offsets count the remaining months, so keep the range fixed
+   * while paging. Whole months are returned: callers still filter by exact time.
+   */
   async function listGames(
     username: string,
     {
       limit,
       monthOffset = 0,
       maxMonths = 3,
-    }: { limit: number; monthOffset?: number; maxMonths?: number },
+      from,
+      to,
+    }: { limit: number; monthOffset?: number; maxMonths?: number; from?: number; to?: number },
     signal?: AbortSignal,
   ): Promise<{ games: GameSummary[]; nextMonthOffset: number | null }> {
-    const archives = await listArchives(username, signal);
+    const archives = (await listArchives(username, signal)).filter((a) =>
+      monthOverlaps(a, from, to),
+    );
     const games: GameSummary[] = [];
     let i = monthOffset;
     for (; i < archives.length && i < monthOffset + maxMonths && games.length < limit; i++) {

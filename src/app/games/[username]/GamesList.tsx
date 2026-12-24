@@ -7,6 +7,7 @@ import { clearFinished, enqueue, useQueue } from "@/lib/analysis/queue";
 import { chesscom } from "@/lib/chesscom";
 import type { Color, GameSummary, TimeClass } from "@/lib/core/types";
 import { db } from "@/lib/db";
+import { localDay } from "@/lib/stats";
 
 type Outcome = "win" | "loss" | "draw";
 type View = "cards" | "table";
@@ -45,13 +46,21 @@ export function GamesList() {
     outcome: Outcome | "any";
     rated: boolean;
     q: string;
+    /** Local calendar dates, inclusive, "YYYY-MM-DD"; "" = open. */
+    from: string;
+    to: string;
   }>({
     tc: "all",
     color: "any",
     outcome: "any",
     rated: false,
     q: "",
+    from: "",
+    to: "",
   });
+  const lo = f.from ? localDay(f.from) : undefined;
+  const hi = f.to ? localDay(f.to, true) : undefined;
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [view, setView] = useState<View>("cards");
   const queue = useQueue();
   const acRef = useRef<AbortController | null>(null);
@@ -66,7 +75,7 @@ export function GamesList() {
       try {
         const r = await chesscom.listGames(
           username,
-          { limit: PAGE, monthOffset: offset, maxMonths: 2 },
+          { limit: PAGE, monthOffset: offset, maxMonths: 2, from: lo, to: hi },
           ac.signal,
         );
         if (ac.signal.aborted) return;
@@ -83,11 +92,11 @@ export function GamesList() {
         if (!ac.signal.aborted) setLoading(false);
       }
     },
-    [username],
+    [username, lo, hi],
   );
 
   useEffect(() => {
-    setGames([]); // eslint-disable-line react-hooks/set-state-in-effect -- reset on username change
+    setGames([]); // eslint-disable-line react-hooks/set-state-in-effect -- reset on username / date range change
     setNext(0);
     void loadMore(0);
     return () => acRef.current?.abort();
@@ -130,11 +139,14 @@ export function GamesList() {
         (f.color === "any" || c === f.color) &&
         (f.outcome === "any" || outcomeOf(g, c) === f.outcome) &&
         (!f.rated || g.rated) &&
+        (lo === undefined || g.endTime >= lo) &&
+        (hi === undefined || g.endTime < hi) &&
         (!q || opp.name.toLowerCase().includes(q))
       );
     });
-  }, [games, f, username]);
+  }, [games, f, username, lo, hi]);
   const shownCount = shown.length;
+  // Dates don't count here: they already limit which months get fetched.
   const filtered =
     f.tc !== "all" || f.color !== "any" || f.outcome !== "any" || f.rated || f.q.trim() !== "";
   const autoLoads = useRef(0);
@@ -146,9 +158,9 @@ export function GamesList() {
   const sentinel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = sentinel.current;
-    // Auto-load only while the filters show something; otherwise a filter matching nothing
+    // While filtered, auto-load only if something shows; otherwise a filter matching nothing
     // would page through the whole archive. The "Load older games" button still works.
-    if (!el || next === null || loading || error || shownCount === 0) return;
+    if (!el || next === null || loading || error || (filtered && shownCount === 0)) return;
     // With a filter active, a narrow filter could still page through the whole archive:
     // allow a few automatic loads per filter change, then fall back to the button.
     if (filtered && autoLoads.current >= MAX_AUTO_LOADS) return;
@@ -177,6 +189,32 @@ export function GamesList() {
       !reviewed.has(g.id) &&
       (!queuedStatus.has(g.id) || queuedStatus.get(g.id) === "error"),
   );
+  // Only what is on screen runs: a selected game hidden by a filter waits until it shows again.
+  const picked = toAnalyze.filter((g) => selected.has(g.id));
+  const batch = picked.length ? picked : toAnalyze;
+  const selectable = new Set(toAnalyze.map((g) => g.id));
+  const checkbox = (g: GameSummary) => {
+    const ok = selectable.has(g.id);
+    const opp = sideOf(g, username) === "w" ? g.black : g.white;
+    return (
+      // Enabled: sits above the card's stretched link, padded so a near miss doesn't open the game.
+      <label className={`-m-2 flex p-2 ${ok ? "relative z-10 cursor-pointer" : ""}`}>
+        <input
+          type="checkbox"
+          aria-label={`Select game vs ${opp.name}, ${fmtDate(g.endTime)}`}
+          disabled={!ok}
+          checked={ok && selected.has(g.id)}
+          onChange={(e) => {
+            const s = new Set(selected);
+            if (e.target.checked) s.add(g.id);
+            else s.delete(g.id);
+            setSelected(s);
+          }}
+          className="accent-[var(--accent)] disabled:opacity-40"
+        />
+      </label>
+    );
+  };
   const href = (g: GameSummary) =>
     `/review/${encodeURIComponent(g.id)}?u=${encodeURIComponent(username)}&t=${g.endTime}`;
 
@@ -313,6 +351,26 @@ export function GamesList() {
               <option value="draw">Draws</option>
             </select>
             <label className="flex items-center gap-1.5 text-sm text-fg-dim">
+              From
+              <input
+                type="date"
+                value={f.from}
+                max={f.to || undefined}
+                onChange={(e) => setF({ ...f, from: e.target.value })}
+                className={select}
+              />
+            </label>
+            <label className="flex items-center gap-1.5 text-sm text-fg-dim">
+              To
+              <input
+                type="date"
+                value={f.to}
+                min={f.from || undefined}
+                onChange={(e) => setF({ ...f, to: e.target.value })}
+                className={select}
+              />
+            </label>
+            <label className="flex items-center gap-1.5 text-sm text-fg-dim">
               <input
                 type="checkbox"
                 checked={f.rated}
@@ -342,6 +400,21 @@ export function GamesList() {
           </div>
 
           <div className="mb-4 flex flex-wrap items-center gap-3 rounded-[var(--radius)] border border-line bg-panel px-4 py-3 text-sm">
+            <label className="flex items-center gap-1.5 text-fg-dim">
+              <input
+                type="checkbox"
+                disabled={!toAnalyze.length}
+                checked={picked.length > 0 && picked.length === toAnalyze.length}
+                ref={(el) => {
+                  if (el) el.indeterminate = picked.length > 0 && picked.length < toAnalyze.length;
+                }}
+                onChange={(e) =>
+                  setSelected(new Set(e.target.checked ? toAnalyze.map((g) => g.id) : []))
+                }
+                className="accent-[var(--accent)] disabled:opacity-40"
+              />
+              Select all
+            </label>
             <span className="text-fg-dim">
               {plural(shown.length, "game")} shown ·{" "}
               {shown.filter((g) => reviewed.has(g.id)).length} reviewed
@@ -358,10 +431,14 @@ export function GamesList() {
             <button
               type="button"
               disabled={!toAnalyze.length}
-              onClick={() => enqueue(toAnalyze, username)}
+              onClick={() => {
+                void enqueue(batch, username);
+                setSelected(new Set());
+              }}
               className="ml-auto rounded-[var(--radius-sm)] bg-accent px-3 py-1.5 font-medium text-[var(--accent-fg)] disabled:opacity-40"
             >
-              Analyze all shown{toAnalyze.length ? ` (${toAnalyze.length})` : ""}
+              {picked.length ? "Analyze selected" : "Analyze all shown"}
+              {batch.length ? ` (${batch.length})` : ""}
             </button>
           </div>
 
@@ -394,6 +471,7 @@ export function GamesList() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex min-w-0 items-center gap-2">
+                        {checkbox(g)}
                         <span
                           role="img"
                           aria-label={c === "w" ? "You played White" : "You played Black"}
@@ -435,6 +513,9 @@ export function GamesList() {
               <table className="w-full text-sm">
                 <thead className="bg-panel text-left text-xs text-fg-dim">
                   <tr>
+                    <th className="w-8 px-3 py-2">
+                      <span className="sr-only">Select</span>
+                    </th>
                     <th className="px-3 py-2 font-medium">Opponent</th>
                     <th className="px-3 py-2 font-medium">Result</th>
                     <th className="hidden px-3 py-2 font-medium md:table-cell">Opening</th>
@@ -452,6 +533,7 @@ export function GamesList() {
                         key={g.id}
                         className={g.rules === "chess" ? "hover:bg-panel" : "opacity-60"}
                       >
+                        <td className="px-3 py-2">{checkbox(g)}</td>
                         <td className="px-3 py-2">
                           <span className="flex items-center gap-2">
                             <span
@@ -501,7 +583,11 @@ export function GamesList() {
             <p className="py-8 text-center text-fg-dim">No games match these filters.</p>
           )}
           {!loading && !error && games.length === 0 && next === null && (
-            <p className="py-8 text-center text-fg-dim">No public games found for this player.</p>
+            <p className="py-8 text-center text-fg-dim">
+              {f.from || f.to
+                ? "No games match these filters."
+                : "No public games found for this player."}
+            </p>
           )}
           <div ref={sentinel} className="h-8" />
           {next !== null && !loading && !error && (

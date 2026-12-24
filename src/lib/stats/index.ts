@@ -82,7 +82,7 @@ export function collect(
 }
 
 /** Local-midnight unix seconds for "YYYY-MM-DD" (+1 day when `end`). */
-function localDay(d: string, end = false): number {
+export function localDay(d: string, end = false): number {
   const [y, m, day] = d.split("-").map(Number);
   return new Date(y, m - 1, day + (end ? 1 : 0)).getTime() / 1000;
 }

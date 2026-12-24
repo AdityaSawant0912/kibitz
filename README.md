@@ -17,8 +17,9 @@ Live: <https://kibitz.adityasawant.dev> · Extension:
   material lead, opening name and where book ended.
   Progressive: the board works at once and labels appear as positions finish. A live engine shows
   three lines for the position on the board, your own side lines included.
-- **Games**: your chess.com games as cards or a table, with filters, search, infinite scroll by
-  month, and "Analyze all shown" (a batch queue that survives reloads, with pause/resume).
+- **Games**: your chess.com games as cards or a table, with filters (dates included), search,
+  infinite scroll by month, and batch analysis of ticked games or everything shown
+  (a queue that survives reloads, with pause/resume).
 - **Analyze**: paste or upload PGN/FEN (multi-game files too), play moves, set up any position,
   live engine with three lines (off until you press it), then "Run full review".
 - **Stats**: trends across analyzed games: accuracy over time, by phase, label mix, mistakes by

@@ -80,6 +80,25 @@ describe("client", () => {
     expect(nextMonthOffset).toBe(1);
   });
 
+  test("listGames only fetches months overlapping the date range", async () => {
+    const calls: string[] = [];
+    const list = ["2026/08", "2026/09", "2026/10", "2026/11", "2026/12"].map(
+      (m) => `https://api.chess.com/pub/player/hikaru/games/${m}`,
+    );
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith("/archives")) return json({ archives: list });
+      calls.push(url.slice(-7));
+      return json({ games: [] });
+    });
+    const c = createClient({ fetch: fetchMock as typeof fetch });
+    const range = { from: Date.UTC(2026, 8, 10) / 1000, to: Date.UTC(2026, 9, 20) / 1000 };
+    const a = await c.listGames("hikaru", { limit: 9, maxMonths: 1, ...range });
+    expect(a.nextMonthOffset).toBe(1);
+    const b = await c.listGames("hikaru", { limit: 9, maxMonths: 1, monthOffset: 1, ...range });
+    expect(b.nextMonthOffset).toBeNull();
+    expect(calls).toEqual(["2026/10", "2026/09"]);
+  });
+
   test("caches responses", async () => {
     const fetchMock = vi.fn(async () => json(archives));
     const c = createClient({ fetch: fetchMock as typeof fetch, cache: memoryCache() });
