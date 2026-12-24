@@ -22,12 +22,36 @@ export default function PrivacyPage() {
 
       <h2 className={`${H2} text-fg`}>Usage analytics</h2>
       <p>
-        To see how the site is used, pages you visit and a few actions (such as copying a PGN or
-        turning on the engine) are sent to the site owner&apos;s own analytics server, along with
-        basic device details (screen size, language, time zone, browser) and the page address, which
-        can include the chess.com username you looked up. Moves, evaluations and reviews are never
-        sent. IP addresses are not stored. This data is only for the owner&apos;s personal use: it
-        is never sold or shared.
+        To see how the site is used and fix problems, the site sends the following to the site
+        owner&apos;s own analytics server:
+      </p>
+      <ul className="my-3 list-disc space-y-1 pl-5">
+        <li>
+          Pages you visit: time, title, address and the page or site you came from. Addresses can
+          include chess.com usernames and game ids.
+        </li>
+        <li>
+          A few actions, such as copying a PGN or FEN, turning on the engine, trying your own line
+          or re-running a review.
+        </li>
+        <li>Page speed measurements, and the text of errors the site runs into.</li>
+        <li>
+          Device details: browser and operating system, screen and window size, language, time zone,
+          touch support, number of processor cores, connection type, and dark-mode and
+          reduced-motion preferences.
+        </li>
+        <li>
+          Approximate location (country, region, city), worked out from your IP address. The IP
+          address itself is not stored.
+        </li>
+        <li>
+          Random visitor and session ids, kept in your browser&apos;s localStorage, which link your
+          visits together. They are not tied to your name or an account.
+        </li>
+      </ul>
+      <p>
+        Moves, evaluations and reviews are never sent. This data is only for the owner&apos;s
+        personal use: it is never sold or shared.
       </p>
 
       <h2 className={`${H2} text-fg`}>What is stored, and where</h2>
@@ -38,7 +62,11 @@ export default function PrivacyPage() {
         </li>
         <li>Your preferences (theme, analysis preset…) — in localStorage.</li>
         <li>
-          You can export or delete all of it from{" "}
+          The analytics ids above, and any analytics events not sent yet — in localStorage. Clearing
+          this site&apos;s data in your browser removes them.
+        </li>
+        <li>
+          You can export or delete your stored games and reviews from{" "}
           <a className="text-fg underline underline-offset-2" href="/settings">
             Settings
           </a>
