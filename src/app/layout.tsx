@@ -27,7 +27,8 @@ export const metadata: Metadata = {
   title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
   description:
     "Free chess game review that runs in your browser: move labels, accuracy by phase, eval graph and key moments for your chess.com games.",
-  openGraph: { type: "website", siteName: APP_NAME },
+  alternates: { canonical: "./" },
+  openGraph: { type: "website", siteName: APP_NAME, url: "./" },
   twitter: { card: "summary_large_image" },
 };
 
